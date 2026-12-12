@@ -23,7 +23,7 @@ const InvoiceScreen = {
           : `<div class="kv"><span>دفع</span><b style="color:var(--gr)">${F.n(inv.paid)}</b></div>`}
         <div class="kv"><span>باقى الفاتورة دى</span><b class="${left > 0.009 ? 'amt red' : ''}">${left > 0.009 ? F.n(left) : 'خالص'}</b></div>
         ${bal != null ? `<div class="kv"><span>رصيد الحساب كله</span><b>${F.bal(bal)}</b></div>` : ''}
-        <div class="kv" style="border-top:1px dashed var(--ln);margin-top:4px;padding-top:8px"><span>ربح الفاتورة</span><b>${F.money(P.net)}</b></div>
+        ${Me.can('showProfits') ? `<div class="kv" style="border-top:1px dashed var(--ln);margin-top:4px;padding-top:8px"><span>ربح الفاتورة</span><b>${F.money(P.net)}</b></div>` : ''}
       </div>
       <div class="acts" style="margin:0 12px">
         ${inv.customerId ? `<a class="btn btn-gray" href="#/cust/${inv.customerId}">👤 كشف العميل</a>` : ''}

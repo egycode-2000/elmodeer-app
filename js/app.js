@@ -7,7 +7,9 @@ const App = {
     if (pair) return LoginScreen.pair(pair[1]);
     if (!Api.token()) return LoginScreen.render();
     if (!App._started) return App.start();
-    const [, r, id] = h.match(/^#\/([a-z]+)(?:\/(.+))?/) || [null, 'home', null];
+    if (!Me.get()) return LockScreen.open();
+    let [, r, id] = h.match(/^#\/([a-z]+)(?:\/(.+))?/) || [null, 'home', null];
+    if (App.ADMIN.includes(r) && !Me.admin()) r = 'home';   // الإدارة للمدير بس
     App.current = r;
     try {
       switch (r) {
@@ -27,24 +29,56 @@ const App = {
       View.shell(r, `${View.top('⚠️ حصلت مشكلة', '')}<div class="card">${F.esc(e.message)}</div>`);
     }
   },
+  ADMIN: ['notif', 'devices', 'prefs', 'rules'],
   /* الشاشات اللى بتتغيّر لما بيانات جديدة تنزل (من غير ما نبوّظ اللى بتكتبه) */
   LIVE: ['home', 'notif', 'devices', 'more'],
   start: async () => {
     if (!Api.token()) return App.route();
     App._started = true;
     await Data.loadCache();
+    App._seen = Date.now();
+    if (!Me.get()) return LockScreen.open();
     App.route();
     App.refresh();
+    App._timers();
+  },
+  /* 👤 V20.1: بعد ما الشخص يفتح */
+  unlocked: () => {
+    App._seen = Date.now();
+    if (!/^#\//.test(location.hash)) location.hash = '#/home';
+    App.route();
+    App.refresh();
+    App._timers();
+  },
+  /* 🔒 قفل: بعد 5 دقايق من غير استخدام، أو السيرفر طلب الاسم تانى، أو بإيدك */
+  lock: async (fromServer) => {
+    if (!Me.get() && document.getElementById('lk_dots')) return;
+    const p = Me.get();
+    Me.set(null);
+    View.closeSheet();
+    if (!fromServer && p && !p.legacy) { try { await Api.rpc('cloud_lock', { p_token: Api.token() }); } catch (_) {} }
+    LockScreen.open(fromServer ? 'اكتب رقمك السرى تانى' : '');
+  },
+  _timers: () => {
+    if (App._idleOn) return;
+    App._idleOn = true;
+    ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, () => { App._seen = Date.now(); }, { passive: true, capture: true }));
+    const idle = () => { const p = Me.get(); if (p && !p.legacy && Date.now() - (App._seen || 0) > LockScreen.IDLE_MIN * 60000) App.lock(); };
+    setInterval(idle, 20000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') idle(); });
+    App._boot();
+  },
+  _boot: () => {
     if (!App._timer) {
-      App._timer = setInterval(() => { if (document.visibilityState === 'visible') App.refresh(false, true); }, 20000);
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.refresh(false, true); });
+      App._timer = setInterval(() => { if (document.visibilityState === 'visible' && Me.get()) App.refresh(false, true); }, 20000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Me.get()) App.refresh(false, true); });
     }
   },
   refresh: async (full, light) => {
     try {
       await Data.refresh({ full: !!full, light: !!light });
       if (full) View.toast('✅ اتنزّل كل حاجة من جديد');
-    } catch (e) { if (!['bad-token', 'device-revoked', 'device-paused'].includes(e.code)) View.toast(Api.msg(e.code), true); }
+    } catch (e) { if (!['bad-token', 'device-revoked', 'device-paused', 'need-person'].includes(e.code)) View.toast(Api.msg(e.code), true); }
   },
   loggedOut: (code) => {
     App._started = false;
@@ -54,6 +88,7 @@ const App = {
   logout: async () => {
     if (!confirm('تخرج من حساب المعرض على الجهاز ده؟')) return;
     await Push.off();
+    try { await Bio.disable(); } catch (_) {}
     try { await Api.call('cloud_logout'); } catch (_) {}
     Api.setSession(null);
     App._started = false;
@@ -65,7 +100,7 @@ const App = {
 window.App = App;
 
 Data.onChange((what) => {
-  if (!Api.token()) return;
+  if (!Api.token() || !Me.get()) return;
   if (what === 'data' || what === 'offline') { if (App.LIVE.includes(App.current)) App.route(); }
 });
 window.addEventListener('hashchange', App.route);

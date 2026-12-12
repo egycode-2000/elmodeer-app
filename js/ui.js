@@ -26,17 +26,20 @@ const View = {
     const n = View.unread();
     const tabRoot = (r) => (r === 'inv' ? 'invoices' : r === 'cust' ? 'customers' : ['devices', 'prefs', 'rules'].includes(r) && !View.isTabletSide() ? 'more' : r);
     const on = tabRoot(route);
+    const adm = Me.admin();
+    const tabs = View.TABS.filter(t => adm || t.r !== 'notif'), extra = adm ? View.SIDE_EXTRA : [];
     const link = (t, side) => `<a href="#/${t.r}" class="${on === t.r || (side && route === t.r) ? 'on' : ''}"><b>${t.icon}</b>${side ? ' ' : ''}${t.label}${t.badge && n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
     const acc = (Api.session() || {}).account || {};
     document.getElementById('root').innerHTML = `
       <div class="shell">
         <nav class="side"><div class="brand">📊 المدير موبايل<div class="muted" style="font-weight:700">${F.esc(acc.name || '')}</div></div>
-          ${View.TABS.filter(t => t.r !== 'more').concat(View.SIDE_EXTRA).map(t => link(t, true)).join('')}
+          ${Me.label() ? `<div class="me-pill" onclick="App.lock()">👤 ${F.esc(Me.label())} • 🔒</div>` : ''}
+          ${tabs.filter(t => t.r !== 'more').concat(extra).map(t => link(t, true)).join('')}
           <a href="#/more" class="${route === 'more' ? 'on' : ''}"><b>☰</b> المزيد</a>
         </nav>
         <main class="main" id="main">${html}</main>
       </div>
-      <nav class="nav">${View.TABS.map(t => link(t, false)).join('')}</nav>`;
+      <nav class="nav">${tabs.map(t => link(t, false)).join('')}</nav>`;
   },
   isTabletSide: () => window.matchMedia('(min-width: 760px)').matches,
 

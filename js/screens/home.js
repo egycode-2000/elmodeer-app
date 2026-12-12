@@ -14,11 +14,12 @@ const HomeScreen = {
     let T = null, err = '';
     try { T = CloudDocs.today(); } catch (e) { err = e.message; }
     const others = T && T.others.length ? T.others.slice(0, 2).map(m => `<div>+ ${F.esc(m.name)} ${F.money(m.bal)}</div>`).join('') + (T.others.length > 2 ? `<div>+ ${T.others.length - 2} طرق دفع تانية</div>` : '') : '';
+    // 👤 V20.1: كل كارت حسب صلاحية اللى فاتح (نفس صلاحيات الكمبيوتر)
     const kpis = T ? `
       <div class="kpis">
-        <div class="k"><div class="l">مبيعات النهارده</div><div class="v">${F.n(T.sales)}</div><div class="s">${T.invoices} فاتورة</div></div>
-        <div class="k"><div class="l">صافى الربح النهارده</div><div class="v">${F.money(T.profit)}</div><div class="s">من سلّم الربح</div></div>
-        <div class="k"><div class="l">الخزنة (كاش)</div><div class="v">${F.money(T.cash)}</div><div class="s gray">${others || '&nbsp;'}</div></div>
+        ${Me.can('viewSalesTotal') ? `<div class="k"><div class="l">مبيعات النهارده</div><div class="v">${F.n(T.sales)}</div><div class="s">${T.invoices} فاتورة</div></div>` : `<div class="k"><div class="l">فواتير النهارده</div><div class="v">${T.invoices}</div><div class="s gray">&nbsp;</div></div>`}
+        ${Me.can('showProfits') ? `<div class="k"><div class="l">صافى الربح النهارده</div><div class="v">${F.money(T.profit)}</div><div class="s">من سلّم الربح</div></div>` : ''}
+        ${Me.can('manageExpenses') ? `<div class="k"><div class="l">الخزنة (كاش)</div><div class="v">${F.money(T.cash)}</div><div class="s gray">${others || '&nbsp;'}</div></div>` : ''}
         <div class="k"><div class="l">متبقى على العملاء</div><div class="v">${F.n(T.onCustomers)}</div><div class="s ${T.late ? 'red' : 'gray'}">${T.late ? T.late + ' متأخرين' : 'مفيش متأخرين'}</div></div>
       </div>` : `<div class="card">${Data.docs.size ? '⚠️ ' + F.esc(err) : '⏳ بنزّل بيانات المعرض…'}</div>`;
 
@@ -27,7 +28,7 @@ const HomeScreen = {
     const fp = Data.fpCheck;
     const check = fp && fp.sure && !fp.ok ? `<div class="note warn">⚠️ فى رقم مختلف عن البرنامج (${fp.diff.length}) — لو فضل كده ابعت صورة لـ EGYCODE.</div>` : '';
 
-    const left = `
+    const left = !Me.admin() ? '' : `
       <div class="card"><h3>🔔 آخر اللى حصل</h3>
         ${ev.length ? ev.map(e => View.eventRow(e)).join('') : '<div class="empty">لسه مفيش أحداث</div>'}
         ${Data.events.length > 5 ? '<a class="btn btn-gray w100" href="#/notif" style="margin-top:6px">كل الإشعارات</a>' : ''}
@@ -38,7 +39,7 @@ const HomeScreen = {
         <button class="btn btn-out btn-sm" style="margin-top:8px" onclick="HomeScreen.lowSheet()">شوف</button></div>` : ''}
       <div class="card"><h3>🖥️ الأجهزة</h3>
         ${Data.devices.map(d => `<div style="font-size:13px;line-height:2">${d.status === 'paused' ? '⏸️' : (d.kind === 'pc' ? (Data.pcOnline(d) ? '🟢' : '🟠') : '🟢')} ${F.esc(d.name)}${d.me ? ' (ده)' : ''}</div>`).join('') || '<div class="muted">—</div>'}
-        <a class="btn btn-gray btn-sm w100" href="#/devices" style="margin-top:6px">إدارة الأجهزة</a></div>`;
+        ${Me.admin() ? '<a class="btn btn-gray btn-sm w100" href="#/devices" style="margin-top:6px">إدارة الأجهزة</a>' : ''}</div>`;
 
     View.shell('home', `
       ${View.top(F.esc(acc.name || 'المعرض'), st, View.isTabletSide() ? { pill: F.dateLong() } : null)}

@@ -19,7 +19,7 @@ const LoginScreen = {
       </div>`;
   },
   _done: async (r) => {
-    Api.setSession({ token: r.token, deviceId: r.device_id, account: r.account, kind: Api.kind(), at: new Date().toISOString() });
+    Api.setSession({ token: r.token, deviceId: r.device_id, account: r.account, kind: Api.kind(), deviceName: Api.deviceName(), at: new Date().toISOString() });
     await Data.wipe();
     location.hash = '#/home';
     App.start();

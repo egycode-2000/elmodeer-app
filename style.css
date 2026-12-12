@@ -131,3 +131,19 @@ a.btn, .btn { text-decoration: none; }
   .split > .pane-list { border-left: 1px solid var(--ln); min-height: 100vh; }
   .split > .pane-detail { display: block; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
 }
+
+/* 👤 V20.1 — مين بيستخدم الموبايل + لوحة الأرقام */
+.who{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.who-b{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border:1.5px solid var(--ln,#e5e7eb);border-radius:16px;background:#fff;font-family:inherit;cursor:pointer}
+.who-b:active{transform:scale(.97)}
+.who-b b{font-size:15px}.who-b small{font-size:12px;color:#64748b}
+.av{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#FF6B35,#f59e0b);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;flex:none}
+.who-sel{display:flex;align-items:center;gap:10px}
+.who-sel>div{flex:1}.who-sel b{display:block;font-size:16px}.who-sel small{color:#64748b;font-size:12px}
+.dots{display:flex;justify-content:center;gap:12px;margin:8px 0 14px;direction:ltr}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid #cbd5e1;display:block}
+.dots i.on{background:#FF6B35;border-color:#FF6B35}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:320px;margin:0 auto;direction:ltr}
+.pk{height:58px;border-radius:16px;border:none;background:#f1f5f9;font-size:24px;font-weight:800;font-family:inherit;cursor:pointer}
+.pk:active{background:#e2e8f0}.pk.ok{background:#FF6B35;color:#fff}
+.me-pill{margin:0 0 10px;padding:8px 10px;border-radius:12px;background:#fff7ed;color:#9a3412;font-size:12.5px;font-weight:800;cursor:pointer}

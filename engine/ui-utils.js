@@ -66,6 +66,7 @@ const UI = {
     return /[&<>"']/.test(s) ? s.replace(/[&<>"']/g, ch => UI._escMap[ch]) : s;
   },
 
+  TOAST_MS: 3000,   // 🔔 V20.1: نفس مدة الإشعارات فى البرامج المشهورة
   toast: (msg, type = 'success') => {
     const toast = document.getElementById('toast');
     if (!toast) return;
@@ -74,7 +75,7 @@ const UI = {
     toast.style.background = colors[type] || colors.success;
     toast.classList.remove('hidden');
     clearTimeout(toast._timeout);
-    toast._timeout = setTimeout(() => { toast.classList.add('hidden'); }, 2500);
+    toast._timeout = setTimeout(() => { toast.classList.add('hidden'); }, UI.TOAST_MS);
   },
 
   confirm: (msg) => window.confirm(msg),
