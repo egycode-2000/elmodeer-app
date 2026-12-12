@@ -53,6 +53,7 @@ button { cursor: pointer; border: none; background: none; }
 .empty { text-align: center; color: var(--tx2); padding: 26px 10px; font-size: 13px; }
 
 /* ---------- زراير وحقول ---------- */
+a.btn, .btn { text-decoration: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; padding: 10px 14px; font-weight: 900; min-height: 44px; font-size: 14px; }
 .btn-or { background: var(--or); color: #fff; }
 .btn-out { background: #fff; border: 1.5px solid var(--or); color: var(--or-d); }

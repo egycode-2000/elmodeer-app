@@ -19,7 +19,7 @@ const InvoiceScreen = {
       <div class="card">${lines || '<div class="empty">مفيش أصناف</div>'}</div>
       <div class="card">
         <div class="kv"><span>إجمالى الفاتورة</span><b>${F.n(inv.total)}</b></div>
-        ${pays.length ? pays.map(p => `<div class="kv"><span>دفع (${F.esc(PayMethods.shortName(p.methodId))})</span><b style="color:var(--gr)">${F.n(p.amount)}</b></div>`).join('')
+        ${pays.length ? pays.map(p => `<div class="kv"><span>دفع — ${F.esc(PayMethods.shortName(p.methodId))}</span><b style="color:var(--gr)">${F.n(p.amount)}</b></div>`).join('')
           : `<div class="kv"><span>دفع</span><b style="color:var(--gr)">${F.n(inv.paid)}</b></div>`}
         <div class="kv"><span>باقى الفاتورة دى</span><b class="${left > 0.009 ? 'amt red' : ''}">${left > 0.009 ? F.n(left) : 'خالص'}</b></div>
         ${bal != null ? `<div class="kv"><span>رصيد الحساب كله</span><b>${F.bal(bal)}</b></div>` : ''}
