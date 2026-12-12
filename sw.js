@@ -1,6 +1,6 @@
 /* sw.js — يخلّى التطبيق يفتح من غير نت + يستقبل الإشعارات والتطبيق مقفول */
 'use strict';
-const VERSION = 'mdr-19.9.2-97ad5ac';
+const VERSION = 'mdr-20.0.0-93876c7';
 importScripts('engine/cloud-catalog.js');   // نفس أسماء الأحداث وأيقوناتها اللى فى البرنامج
 
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png',
