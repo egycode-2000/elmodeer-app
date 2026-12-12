@@ -72,9 +72,12 @@ const View = {
     const amt = e.amount != null && c.unit !== '%' && ['invoice-new', 'return', 'expense', 'collect', 'wastage', 'purchase'].includes(e.key)
       ? `<div class="amt ${e.key === 'return' || e.key === 'expense' ? 'red' : ''}">${F.n(e.amount)}</div>` : '';
     const open = opts && opts.onclick ? opts.onclick : (ref ? `location.hash='${ref}'` : '');
+    // الاسم بيظهر مرة واحدة بس (من غير «أحمد أحمد فتح» أو «… باسم أحمد»)
+    let body = String(e.body || '');
+    if (e.actor) { const a = String(e.actor); if (body.startsWith(a + ' ')) body = body.slice(a.length + 1); if (body.endsWith(' باسم ' + a)) body = body.slice(0, -(' باسم ' + a).length); }
     return `<div class="row ${open ? 'tap' : ''}" ${open ? `onclick="${open}"` : ''}>
       <div class="ic" style="background:${bg}">${c.icon}</div>
-      <div class="t">${e.actor ? `<b>${F.esc(e.actor)}</b> ` : ''}${F.esc(e.body)}<small>${F.when(e.at)}${ref && opts && opts.more ? ' • تفاصيل ←' : ''}</small></div>${amt}</div>`;
+      <div class="t">${e.actor ? `<b>${F.esc(e.actor)}</b> ` : ''}${F.esc(body)}<small>${F.when(e.at)}${ref && opts && opts.more ? ' • تفاصيل ←' : ''}</small></div>${amt}</div>`;
   }
 };
 window.View = View;
