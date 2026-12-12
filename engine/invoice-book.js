@@ -1,0 +1,435 @@
+/* ============================================================
+   invoice-book.js — V19.6: الفاتورة الحالية + تعديل الفواتير + أرقام المبيعات
+   ============================================================
+   الدستور: مفيش تعديل مباشر (قاعدة 9) — الفاتورة الأصلية وحركاتها
+   مابتتغيرش. أى تعديل = «مستند تعديل» جديد (S.invoiceEdits) بتاريخ
+   النهارده، فيه الفاتورة قبل وبعد، والفرق سطر بسطر.
+
+   ثلاث دوال مركزية (قاعدة 6):
+   • InvoiceBook.current(inv)      ← الفاتورة زى ما هى دلوقتى (الأصل + كل تعديلاتها)
+   • InvoiceBook.returnable(...)   ← أقصى كمية تترجع من سطر (الحالية − اللى اترجع)
+   • SalesBook.invoices()          ← الفواتير + فروق التعديل بتاريخها، للتقارير والوردية والأرباح
+
+   فرق التعديل للتقارير بيتكتب كسطور موجبة وسالبة بنفس شكل سطور الفاتورة:
+   سعر اتغيّر 5 × (100 ← 80) = سطر −5 × 100 + سطر +5 × 80
+   ← الكمية الصافية صفر، والمبيعات −100، والتكلفة صفر. فكل تقرير بيجمع
+     (الكمية × السعر) و(الكمية × التكلفة) بيطلع الرقم الصح من غير حسبة خاصة.
+   ============================================================ */
+'use strict';
+
+const InvoiceBook = {
+  /* كل المبالغ بالقرش جوه الحسبة، والتقريب مرة واحدة فى الآخر (قاعدة 1 و 2) */
+  _p: (x) => Math.round((parseFloat(x) || 0) * 100),
+  _m: (p) => Math.round(p) / 100,
+  _q: (x) => Math.round((parseFloat(x) || 0) * 1000) / 1000,
+
+  edits: () => { const S = Core.get(); if (!Array.isArray(S.invoiceEdits)) S.invoiceEdits = []; return S.invoiceEdits; },
+
+  _idxKey: '', _idx: null,
+  _byInv: () => {
+    const all = InvoiceBook.edits();
+    const key = all.length + '|' + (all.length ? all[all.length - 1].id : 0);
+    if (key === InvoiceBook._idxKey && InvoiceBook._idx) return InvoiceBook._idx;
+    const m = new Map();
+    all.forEach(e => { if (!m.has(e.invoiceId)) m.set(e.invoiceId, []); m.get(e.invoiceId).push(e); });
+    InvoiceBook._idxKey = key; InvoiceBook._idx = m;
+    return m;
+  },
+  editsOf: (invId) => InvoiceBook._byInv().get(invId) || [],
+  isEdited: (invId) => InvoiceBook.editsOf(invId).length > 0,
+
+  _inv: (x) => (x && typeof x === 'object') ? x : (Core.get().invoices || []).find(v => v.id === x),
+
+  /* 🧾 الفاتورة الحالية — الأصل + آخر نسخة بعد التعديل
+     ترجع: { id, items, total, paid, remaining, edited, editCount, lastEdit } */
+  current: (x) => {
+    const inv = InvoiceBook._inv(x); if (!inv) return null;
+    const eds = InvoiceBook.editsOf(inv.id);
+    const last = eds[eds.length - 1];
+    const items = last ? last.after.items : (inv.items || []);
+    const totalP = items.reduce((a, l) => a + InvoiceBook._p(l.qty * l.sellPrice), 0);
+    const paidP = InvoiceBook._p(inv.paid || 0) + eds.reduce((a, e) => a + InvoiceBook._p(e.cashIn || 0) - InvoiceBook._p(e.refund || 0), 0);
+    return {
+      id: inv.id, inv, items, total: last ? last.after.total : (inv.total || 0),
+      itemsTotal: InvoiceBook._m(totalP),
+      paid: InvoiceBook._m(paidP), remaining: InvoiceBook._m(Math.max(0, (last ? InvoiceBook._p(last.after.total) : InvoiceBook._p(inv.total || 0)) - paidP)),
+      edited: eds.length > 0, editCount: eds.length, lastEdit: last || null
+    };
+  },
+
+  /* ============================================================
+     ⏳ V19.9 (P1-4 + P1-6 + P1-7): «الباقى من الفاتورة» من مصدر واحد
+     ============================================================
+     التحصيل من صفحة العميل مش مربوط بفاتورة، فالفاتورة كانت بتفضل
+     تقول «الباقى 500» بعد ما العميل دفع. القاعدة (قاعدة 18 + موافقة
+     صاحب المعرض): أى فلوس مش مربوطة بفاتورة بتتوزّع على **أقدم فاتورة
+     الأول** (FIFO). المرتجع على الحساب المربوط بفاتورة بينزل منها هى الأول.
+     التوزيع افتراضى (بيتحسب) — مفيش أى سجل بيتعدّل، والكشف زى ما هو.
+     ✔️ مجموع «الباقى» لكل فواتير العميل = رصيده (لو عليه) — فحص اتساق.
+     ============================================================ */
+  _remCache: { key: '', map: null },
+  remainingMap: (customerId) => {
+    const S = Core.get();
+    const sig = customerId + '|' + (S.contactLedger || []).length + '|' + (S.invoices || []).length + '|' + InvoiceBook.edits().length + '|' + (S.returns || []).length;
+    const C = InvoiceBook._remCache;
+    if (!C.byCust || C.key !== sig.slice(sig.indexOf('|'))) { C.byCust = {}; C.key = sig.slice(sig.indexOf('|')); }
+    if (C.byCust[customerId]) return C.byCust[customerId];
+    const invs = (S.invoices || []).filter(v => v.customerId === customerId)
+      .slice().sort((a, b) => (new Date(a.date) - new Date(b.date)) || (a.id - b.id));
+    const own = new Map();
+    invs.forEach(v => { const c = InvoiceBook.current(v); own.set(v.id, InvoiceBook._p(c ? c.remaining : 0)); });
+    const sumOwn = [...own.values()].reduce((a, n) => a + n, 0);
+    const bal = (typeof Balances !== 'undefined') ? Balances.of(customerId) : sumOwn / 100;
+    let free = sumOwn - Math.max(0, InvoiceBook._p(bal));   // فلوس مش مربوطة لسه ماتوزعتش
+    // 1) المرتجع على الحساب المربوط بفاتورة ← من الفاتورة دى الأول
+    (S.returns || []).filter(r => r.customerId === customerId && r.invoiceId && r.mode === 'debt').forEach(r => {
+      if (free <= 0 || !own.has(r.invoiceId)) return;
+      const take = Math.min(own.get(r.invoiceId), InvoiceBook._p(r.amount || 0), free);
+      own.set(r.invoiceId, own.get(r.invoiceId) - take); free -= take;
+    });
+    // 2) الباقى ← أقدم فاتورة الأول
+    for (const v of invs) {
+      if (free <= 0) break;
+      const take = Math.min(own.get(v.id), free);
+      own.set(v.id, own.get(v.id) - take); free -= take;
+    }
+    const out = new Map([...own].map(([k, n]) => [k, InvoiceBook._m(Math.max(0, n))]));
+    C.byCust[customerId] = out;
+    return out;
+  },
+  /** الباقى من الفاتورة دى — الدالة الوحيدة اللى أى شاشة تعرضه منها */
+  remaining: (x) => {
+    const inv = InvoiceBook._inv(x); if (!inv) return 0;
+    if (!inv.customerId) { const c = InvoiceBook.current(inv); return c ? c.remaining : 0; }   // نقدى
+    const m = InvoiceBook.remainingMap(inv.customerId);
+    return m.has(inv.id) ? m.get(inv.id) : 0;
+  },
+
+  /* 🖨️ الفاتورة بشكلها الحالى للطباعة والمعاينة والواتساب (نفس شكل الفاتورة + علامة «معدّلة») */
+  view: (x) => {
+    const inv = InvoiceBook._inv(x); if (!inv) return inv;
+    const cur = InvoiceBook.current(inv);
+    const left = InvoiceBook.remaining(inv);   // ⏳ V19.9: الباقى بعد أى تحصيل
+    const custBal = (inv.customerId && typeof Balances !== 'undefined') ? Balances.of(inv.customerId) : null;
+    if (!cur || !cur.edited) return { ...inv, remainingNow: left, custBalNow: custBal };
+    return { ...inv, items: cur.items, total: cur.total, paid: cur.paid, remainingNow: left, custBalNow: custBal,
+      remainingDebt: Math.max(0, InvoiceBook._m(InvoiceBook._p(inv.oldDebt || 0) + InvoiceBook._p(cur.total) - InvoiceBook._p(cur.paid))),
+      edited: true, editedAt: cur.lastEdit.date, editCount: cur.editCount };
+  },
+
+  /* مفتاح السطر: الصنف + الوحدة (المعامل) */
+  key: (l) => `${l.id}|${l.unitKey || ''}|${l.factor || 1}`,
+  _keyRet: (l) => `${l.id}|${l.factor || 1}`,
+
+  /* ↩️ اللى اترجع من الفاتورة (مرتجع عادى + تبديل) لكل صنف ووحدة */
+  returned: (invId) => {
+    const out = {};
+    (Core.get().returns || []).forEach(r => {
+      if (r.invoiceId !== invId) return;
+      (r.items || []).forEach(it => { const k = InvoiceBook._keyRet(it); out[k] = InvoiceBook._q((out[k] || 0) + (it.qty || 0)); });
+    });
+    return out;
+  },
+  /* أقصى كمية تترجع من صنف فى فاتورة = كميته فى الفاتورة الحالية − اللى اترجع منه */
+  returnable: (invId, itemId, factor) => {
+    const cur = InvoiceBook.current(invId); if (!cur) return 0;
+    const k = `${itemId}|${factor || 1}`;
+    const sold = cur.items.filter(l => InvoiceBook._keyRet(l) === k).reduce((a, l) => a + (l.qty || 0), 0);
+    return Math.max(0, InvoiceBook._q(sold - (InvoiceBook.returned(invId)[k] || 0)));
+  },
+  /* سعر الصنف فى الفاتورة الحالية (للمرتجع والتبديل — قاعدة 16) */
+  priceOf: (invId, itemId, factor) => {
+    const cur = InvoiceBook.current(invId); if (!cur) return null;
+    const l = cur.items.find(x => InvoiceBook._keyRet(x) === `${itemId}|${factor || 1}`);
+    return l ? l.sellPrice : null;
+  },
+
+  /* اتبعتت للعميل قبل كده؟ (من طابور رسايل الواتساب) */
+  wasSent: (invId) => (Core.get().waQueue || []).some(m => m.refType === 'invoice' && m.refId === invId && m.status !== 'failed'),
+
+  /* 🩺 فحص الاتساق: فواتير اترجع منها أكتر من اللى اتباع */
+  overReturns: () => {
+    const S = Core.get(), out = [];
+    const byInv = {};
+    (S.returns || []).forEach(r => { if (r.invoiceId) (byInv[r.invoiceId] = byInv[r.invoiceId] || []).push(r); });
+    Object.keys(byInv).forEach(k => {
+      const id = parseInt(k), cur = InvoiceBook.current(id); if (!cur) return;
+      const ret = InvoiceBook.returned(id);
+      const sold = {};
+      cur.items.forEach(l => { const kk = InvoiceBook._keyRet(l); sold[kk] = (sold[kk] || { qty: 0, price: l.sellPrice, name: l.name }); sold[kk].qty += l.qty || 0; });
+      Object.keys(ret).forEach(kk => {
+        const s = sold[kk] || { qty: 0, price: 0, name: '' };
+        const extra = InvoiceBook._q(ret[kk] - s.qty);
+        if (extra > 0.0001) {
+          const anyRet = byInv[k].find(r => (r.items || []).some(it => InvoiceBook._keyRet(it) === kk));
+          const it = anyRet && anyRet.items.find(x => InvoiceBook._keyRet(x) === kk);
+          out.push({ invoiceId: id, customerId: cur.inv.customerId, customerName: cur.inv.customerName || '', name: s.name || (it && it.name) || '',
+            sold: s.qty, returned: ret[kk], extra, value: InvoiceBook._m(InvoiceBook._p(extra * (s.price || (it && it.sellPrice) || 0))) });
+        }
+      });
+    });
+    return out;
+  },
+
+  /* 🩺 فحص: إجمالى كل فاتورة (حالية) = مجموع سطورها (قاعدة 8) */
+  badTotals: () => (Core.get().invoices || []).filter(v => !v.exchangeId).map(v => InvoiceBook.current(v))
+    .filter(c => c && Math.abs(c.total - c.itemsTotal) > 0.011).map(c => ({ invoiceId: c.id, total: c.total, lines: c.itemsTotal }))
+};
+
+/* ============================================================
+   📊 SalesBook — مصدر واحد للتقارير والوردية والأرباح
+   ============================================================
+   الفواتير الأصلية بتاريخها + «فرق التعديل» كأنه فاتورة صغيرة
+   بتاريخ التعديل (isEdit:true) — فتقارير الأيام اللى فاتت
+   ماتتغيرش، والفرق يظهر يوم التعديل (قاعدة 21 و 22).
+   العدّ (عدد الفواتير) بيستخدم SalesBook.count عشان الفروق ماتتعدّش.
+   ============================================================ */
+const SalesBook = {
+  _key: '', _cache: null,
+  invoices: () => {
+    const S = Core.get(), invs = S.invoices || [], eds = InvoiceBook.edits();
+    // V19.9 (P4-2): البصمة فيها آخر فاتورة كمان (مسح + إضافة بنفس العدد كان بيسيب الكاش قديم)
+    const key = invs.length + '|' + (invs.length ? invs[invs.length - 1].id : 0) + '|' + eds.length + '|' + (eds.length ? eds[eds.length - 1].id : 0);
+    if (key === SalesBook._key && SalesBook._cache && SalesBook._cache.base === invs) return SalesBook._cache.list;
+    const list = invs.concat(eds.map(SalesBook._pseudo));
+    SalesBook._key = key; SalesBook._cache = { base: invs, list };
+    return list;
+  },
+  _pseudo: (e) => ({
+    id: e.invoiceId, editId: e.id, isEdit: true, date: e.date, by: e.by,
+    customerId: e.customerId || 0, customerName: e.customerName || '',
+    items: e.lines || [], total: e.delta || 0,
+    paid: InvoiceBook._m(InvoiceBook._p(e.cashIn || 0) - InvoiceBook._p(e.refund || 0)),
+    payments: e.cashIn ? [{ methodId: e.method || 'cash', amount: e.cashIn }] : []
+  }),
+  /* عدد الفواتير الحقيقية (من غير فروق التعديل) */
+  count: (list) => (list || []).filter(v => !v.isEdit).length,
+  /* ☁️ V20: إجمالى المبيعات فى فترة (الفواتير + فروق التعديل بتاريخها) — مصدر واحد للوحة التحكم والتطبيق */
+  total: (inRange) => SalesBook.invoices().filter(v => !inRange || inRange(v.date)).reduce((a, i) => a + (i.total || 0), 0),
+  invalidate: () => { SalesBook._key = ''; SalesBook._cache = null; }
+};
+
+/* ============================================================
+   ✏️ InvoiceEdit — حفظ التعديل (خطوة واحدة، كله أو مفيش — قاعدة 10 و 11)
+   ============================================================
+   p = { invId, items (الفاتورة بعد التعديل), reason, settle: 'account'|'refund'|'collect',
+         method, requestId }
+   ============================================================ */
+const InvoiceEdit = {
+  _done: new Set(),   // أرقام الطلبات اللى اتنفذت (ضغطتين = تعديل واحد)
+
+  /* الفرق بين قبل وبعد — سطور موجبة وسالبة للتقارير + فرق المخزن لكل صنف */
+  diff: (before, after) => {
+    const S = Core.get(), K = InvoiceBook.key;
+    const group = (arr) => { const m = new Map(); arr.forEach(l => { const k = K(l); if (!m.has(k)) m.set(k, []); m.get(k).push(l); }); return m; };
+    const B = group(before), A = group(after);
+    const keys = new Set([...B.keys(), ...A.keys()]);
+    const lines = [], stock = [];
+    keys.forEach(k => {
+      const b = B.get(k) || [], a = A.get(k) || [];
+      const sig = (arr) => arr.map(l => `${InvoiceBook._q(l.qty)}@${InvoiceBook._p(l.sellPrice)}`).sort().join(',');
+      if (sig(b) === sig(a)) return;
+      const qB = b.reduce((x, l) => x + (l.qty || 0), 0), qA = a.reduce((x, l) => x + (l.qty || 0), 0);
+      const ref = b[0] || a[0];
+      const origCost = b.length ? (b[0].buyPrice || 0) : null;
+      b.forEach(l => lines.push({ id: l.id, name: l.name, unit: l.unit || '', unitKey: l.unitKey, factor: l.factor || 1, qty: -InvoiceBook._q(l.qty), sellPrice: l.sellPrice, buyPrice: l.buyPrice || 0 }));
+      a.forEach(l => {
+        // الكمية اللى كانت موجودة بتكلفتها الأصلية، والزيادة بالتكلفة الحالية (قاعدة 13 و 16)
+        let cost = l.buyPrice || 0;
+        if (origCost != null) {
+          const it = S.inventory.find(i => i.id === l.id);
+          const now = it ? Units.costOf(it, { factor: l.factor || 1 }) : origCost;
+          const keep = Math.min(qA, qB), extra = Math.max(0, qA - qB);
+          cost = qA > 0 ? Units._r((keep * origCost + extra * now) / qA, 4) : origCost;
+          l.buyPrice = cost;
+        }
+        lines.push({ id: l.id, name: l.name, unit: l.unit || '', unitKey: l.unitKey, factor: l.factor || 1, qty: InvoiceBook._q(l.qty), sellPrice: l.sellPrice, buyPrice: cost });
+      });
+      const dq = InvoiceBook._q(qA - qB);
+      if (Math.abs(dq) > 0.0001 && ref.id) stock.push({ id: ref.id, name: ref.name, unit: ref.unit || '', factor: ref.factor || 1, qty: dq });
+    });
+    return { lines, stock };
+  },
+
+  /* حساب مبدئى للشاشة (بنفس دوال الحفظ) */
+  preview: (invId, items) => {
+    const cur = InvoiceBook.current(invId); if (!cur) return null;
+    const newP = items.reduce((a, l) => a + InvoiceBook._p(l.qty * l.sellPrice), 0);
+    const oldP = InvoiceBook._p(cur.total);
+    const paidP = InvoiceBook._p(cur.paid);
+    const deltaP = newP - oldP;
+    return {
+      before: cur.total, after: InvoiceBook._m(newP), delta: InvoiceBook._m(deltaP), paid: cur.paid,
+      overpaid: InvoiceBook._m(Math.max(0, paidP - newP)),            // دافع أكتر من الإجمالى الجديد
+      remaining: InvoiceBook._m(Math.max(0, newP - paidP)),
+      customerId: cur.inv.customerId || 0
+    };
+  },
+
+  save: async (p) => {
+    if (typeof Core.canWrite === 'function' && !Core.canWrite()) throw new Error('البرنامج مش قادر يحفظ — المساحة امتلت');   // 🛡️ V19.9
+    const S = Core.get();
+    if (p.requestId && InvoiceEdit._done.has(p.requestId)) return null;
+    const cur = InvoiceBook.current(p.invId);
+    if (!cur) { UI.toast('❌ الفاتورة مش موجودة', 'error'); return null; }
+    const inv = cur.inv;
+    const reason = String(p.reason || '').trim();
+    if (!reason) { UI.toast('📝 اكتب سبب التعديل (ولو كلمة)', 'error'); return null; }
+    const after = (p.items || []).filter(l => !l._removed && InvoiceBook._q(l.qty) > 0).map(l => ({
+      id: l.id, name: l.name, qty: InvoiceBook._q(l.qty), sellPrice: InvoiceBook._m(InvoiceBook._p(l.sellPrice)), buyPrice: l.buyPrice || 0,
+      unit: l.unit || '', unitKey: l.unitKey || 'base', factor: l.factor || 1, ...(l.service ? { service: l.service } : {})
+    }));
+    if (!after.length) { UI.toast('❌ الفاتورة مينفعش تبقى فاضية — لو العميل رجّع كل حاجة اعمل مرتجع', 'error'); return null; }
+    // الكمية ماتنزلش عن اللى اترجع
+    const ret = InvoiceBook.returned(inv.id);
+    for (const k of Object.keys(ret)) {
+      const q = after.filter(l => InvoiceBook._keyRet(l) === k).reduce((a, l) => a + l.qty, 0);
+      if (q + 0.0001 < ret[k]) { const nm = (cur.items.find(l => InvoiceBook._keyRet(l) === k) || {}).name || ''; UI.toast(`❌ "${nm}": اترجع منه ${ret[k]} قبل كده — الكمية ماتنزلش عن كده`, 'error'); return null; }
+    }
+    const before = cur.items.map(l => ({ ...l }));
+    const d = InvoiceEdit.diff(before, after);
+    if (!d.lines.length) { UI.toast('مفيش أى تغيير فى الفاتورة', 'info'); return null; }
+    // المخزن كفاية للزيادة؟
+    for (const s of d.stock) if (s.qty > 0) {
+      const it = S.inventory.find(i => i.id === s.id);
+      if (it && it.qty + 0.0001 < s.qty * s.factor) { UI.toast(`❌ "${s.name}": المخزن مش كفاية (المتاح ${Units.fmtQty(it)})`, 'error'); return null; }
+    }
+    const pv = InvoiceEdit.preview(inv.id, after);
+    const cust = inv.customerId ? S.customers.find(c => c.id === inv.customerId) : null;
+    // التسوية: النقدى لازم يتسوّى فى ساعتها
+    let settle = p.settle || 'account';
+    if (!cust) settle = pv.delta < 0 ? 'refund' : 'collect';
+    const method = p.method || 'cash';
+    const refund = settle === 'refund' ? (cust ? pv.overpaid : Math.max(0, -pv.delta)) : 0;
+    const cashIn = settle === 'collect' && pv.delta > 0 ? pv.delta : 0;
+    if (refund > 0.009) {
+      if (typeof Auth !== 'undefined' && Auth.gate && !(await Auth.gate(`تعديل فاتورة #${inv.id}: رد ${UI.cur(refund)} للعميل`))) return null;
+      if (method !== 'external' && !PayMethods.canDebit(method, refund)) { UI.toast(`رصيد ${PayMethods.shortName(method)} مش كفاية للرد (المتاح ${UI.cur(PayMethods.getBalance(method))})`, 'error'); return null; }
+    }
+
+    const snap = JSON.stringify({ inventory: S.inventory, invoiceEdits: S.invoiceEdits || [], cashMoves: S.cashMoves, safeBalance: S.safeBalance,
+      methodBalances: S.methodBalances, contactLedger: S.contactLedger, nextIds: S.nextIds, customers: S.customers, extMoves: S.extMoves });
+    try {
+      const now = new Date().toISOString();
+      if (!S.nextIds.iedit) S.nextIds.iedit = 1;
+      const id = S.nextIds.iedit++;
+      const by = (typeof Auth !== 'undefined' && Auth.userName) ? Auth.userName() : '';
+      const custName = cust ? cust.name : (inv.customerName || 'عميل نقدى');
+      // 📦 المخزن: الفرق بس (النقص يرجع، الزيادة تخرج)
+      d.stock.forEach(s => {
+        const it = S.inventory.find(i => i.id === s.id); if (!it) return;
+        it.qty = Units._r((it.qty || 0) - s.qty * s.factor, 3);
+      });
+      const word = pv.delta < 0 ? `تم تنزيل ${UI.cur(-pv.delta)}` : pv.delta > 0 ? `زيادة ${UI.cur(pv.delta)}` : 'من غير فرق';
+      const rec = {
+        id, invoiceId: inv.id, date: now, by, reason, requestId: p.requestId || null,
+        customerId: inv.customerId || 0, customerName: custName,
+        before: { items: before, total: cur.total }, after: { items: after, total: pv.after },
+        delta: pv.delta, lines: d.lines, stock: d.stock,
+        settle, method: (refund || cashIn) ? method : null, refund, cashIn
+      };
+      InvoiceBook.edits().push(rec);
+      // 📒 الكشف: سطر واحد بصافى التعديل (قاعدة 12 و 23)
+      if (cust && Math.abs(pv.delta) > 0.009) {
+        ContactLedger.ensureMigrated(cust.id);
+        ContactLedger.addEntry({ contactId: cust.id, type: 'saleEdit', description: `تعديل فاتورة #${inv.id}: ${word}`,
+          debit: pv.delta > 0 ? pv.delta : 0, credit: pv.delta < 0 ? -pv.delta : 0, refType: 'invoiceEdit', refId: id, category: cust.type, date: now, note: reason });
+      }
+      // 💵 الفلوس
+      if (cashIn) {
+        PayMethods.credit(method, cashIn, { type: 'فرق تعديل فاتورة', kind: 'sale-payment', date: now,
+          description: `فرق تعديل فاتورة #${inv.id} — ${custName} — ${PayMethods.shortName(method)}`, extra: { refType: 'invoice', refId: inv.id, customerId: inv.customerId || 0 } });
+        if (cust) ContactLedger.addEntry({ contactId: cust.id, type: 'payment', description: `دفعة على فاتورة #${inv.id} (فرق تعديل)`, debit: 0, credit: cashIn, refType: 'invoiceEdit', refId: id, category: cust.type, date: now });
+      }
+      if (refund) {
+        const o = { type: 'رد فرق تعديل فاتورة', kind: 'return-refund', date: now, description: `رد فرق تعديل فاتورة #${inv.id} — ${custName}`, extra: { refType: 'invoiceEdit', refId: id } };
+        if (method === 'external') PayMethods.external('out', refund, o); else PayMethods.debit(method, refund, o);
+        if (cust) ContactLedger.addEntry({ contactId: cust.id, type: 'pay', description: `رد فرق تعديل فاتورة #${inv.id} — ${PayMethods.shortName(method)}`, debit: refund, credit: 0, refType: 'invoiceEdit', refId: id, category: cust.type, date: now });
+      }
+      if (cust) {
+        cust.transactions = cust.transactions || [];
+        cust.transactions.push({ type: `تعديل فاتورة #${inv.id}`, total: pv.delta, paid: cashIn - refund, date: now });
+      }
+      Core.log('تعديل فاتورة', `#${inv.id} — ${custName}: ${UI.cur(cur.total)} ← ${UI.cur(pv.after)} (${word}) • السبب: ${reason}`);
+      if (p.requestId) InvoiceEdit._done.add(p.requestId);
+      SalesBook.invalidate();
+      if (typeof ContactLedger !== 'undefined' && ContactLedger.invalidate) ContactLedger.invalidate();
+      Core.save();
+      if (d.stock.some(s => s.qty < 0) && typeof Layaway !== 'undefined') setTimeout(() => Layaway.onStockArrived(d.stock.filter(s => s.qty < 0).map(s => s.id)), 50);
+      return rec;
+    } catch (e) {
+      Object.assign(S, JSON.parse(snap));
+      SalesBook.invalidate();
+      if (typeof ContactLedger !== 'undefined' && ContactLedger.invalidate) ContactLedger.invalidate();
+      console.error('[InvoiceEdit]', e);
+      UI.toast('❌ حصل خطأ — مااتسجّلش حاجة: ' + e.message, 'error');
+      return null;
+    }
+  },
+
+  /* اللى اتغيّر سطر بسطر (للكشف والرسالة والسجل) */
+  changes: (rec) => {
+    const K = InvoiceBook.key;
+    const B = new Map(rec.before.items.map(l => [K(l), l])), A = new Map(rec.after.items.map(l => [K(l), l]));
+    const rows = [];
+    A.forEach((a, k) => {
+      const b = B.get(k);
+      if (!b) rows.push(`${a.name}: اتضاف ${UI.qty(a.qty)} ${a.unit || ''} × ${UI.cur(a.sellPrice)}`);
+      else {
+        if (Math.abs(b.sellPrice - a.sellPrice) > 0.001) rows.push(`${a.name}: السعر ${UI.cur(a.sellPrice)} بدل ${UI.cur(b.sellPrice)}`);
+        if (Math.abs(b.qty - a.qty) > 0.0001) rows.push(`${a.name}: الكمية ${UI.qty(a.qty)} بدل ${UI.qty(b.qty)}`);
+      }
+    });
+    B.forEach((b, k) => { if (!A.has(k)) rows.push(`${b.name} اتشال من الفاتورة`); });
+    return rows;
+  },
+  byId: (id) => InvoiceBook.edits().find(e => e.id === id),
+
+  /* 📲 نص رسالة التصحيح */
+  text: (rec) => {
+    const S = Core.get();
+    const rows = InvoiceEdit.changes(rec).map(r => '• ' + r);
+    const word = rec.delta < 0 ? `تم تنزيل ${UI.cur(-rec.delta)}` : `زيادة ${UI.cur(rec.delta)}`;
+    const bal = rec.customerId && typeof Balances !== 'undefined' ? Balances.of(rec.customerId) : 0;
+    const shop = (S.settings && (S.settings.showroomName || S.settings.shopName)) || '';
+    return [`أهلاً أ/ ${rec.customerName} 🌷`, `تم تصحيح فاتورة رقم #${rec.invoiceId}:`, ...rows,
+      `إجمالى الفاتورة بقى ${UI.cur(rec.after.total)} بدل ${UI.cur(rec.before.total)} (${word})`,
+      rec.customerId ? (bal > 0.009 ? `الباقى عليك دلوقتى: ${UI.cur(bal)}` : bal < -0.009 ? `ليك عندنا: ${UI.cur(-bal)}` : 'حسابك خالص ✅') : '',
+      shop].filter(Boolean).join('\n');
+  },
+
+  /* ============================================================
+     🔐 كود تعديل الفواتير — بيتخزن مشفّر (مش نص بيتقرى)
+     ============================================================ */
+  _hash: (s) => {
+    s = 'egy-inv-edit|' + String(s);
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  },
+  hasCode: () => !!(Core.get().settings || {}).invEditCode,
+  /* 🔐 V19.9 (P2-1): الكود بقى SHA-256 بملح عشوائى (زى أرقام الموظفين).
+     الكود القديم (البصمة الضعيفة) لسه بيفتح مرة، وأول ما يتكتب صح بيتحوّل. */
+  _salted: (code) => { const salt = Auth._salt(); return { v: 2, salt, hash: Auth.hashPin(String(code), salt) }; },
+  setCode: (code) => { const S = Core.get(); S.settings.invEditCode = InvoiceEdit._salted(code); Core.log('كود تعديل الفواتير', 'اتعمل أو اتغيّر'); Core.save(); },
+  _matches: (code) => {
+    const st = (Core.get().settings || {}).invEditCode;
+    if (!st) return false;
+    if (typeof st === 'object' && st.v === 2) return Auth.hashPin(String(code), st.salt) === st.hash;
+    if (InvoiceEdit._hash(code) === st) { Core.get().settings.invEditCode = InvoiceEdit._salted(code); Core.save(); return true; }
+    return false;
+  },
+  clearCode: () => { const S = Core.get(); delete S.settings.invEditCode; Core.log('كود تعديل الفواتير', 'اتمسح من شاشة الكود السرى'); Core.save(); },
+  _fails: 0, _lockUntil: 0,
+  check: (code) => {
+    // ⏳ نفس القفل المحفوظ بتاع أرقام المدير (مش بيتصفّر بإعادة الفتح)
+    if (Auth.lockedFor('invEdit')) return 'locked';
+    if (InvoiceEdit._matches(code)) { Auth._ok('invEdit'); return 'ok'; }
+    Auth._fail('invEdit', 'كود تعديل الفواتير');
+    return Auth.lockedFor('invEdit') ? 'locked' : 'bad';
+  }
+};
+
+if (typeof window !== 'undefined') { window.InvoiceBook = InvoiceBook; window.SalesBook = SalesBook; window.InvoiceEdit = InvoiceEdit; }

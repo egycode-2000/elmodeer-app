@@ -1,0 +1,75 @@
+/* app.js — التشغيل والتنقّل بين الشاشات */
+'use strict';
+const App = {
+  route: () => {
+    const h = location.hash || '';
+    const pair = h.match(/#pair=([A-Za-z0-9]+)/);
+    if (pair) return LoginScreen.pair(pair[1]);
+    if (!Api.token()) return LoginScreen.render();
+    if (!App._started) return App.start();
+    const [, r, id] = h.match(/^#\/([a-z]+)(?:\/(.+))?/) || [null, 'home', null];
+    App.current = r;
+    try {
+      switch (r) {
+        case 'notif': return NotifScreen.render();
+        case 'inv': return InvoiceScreen.render(decodeURIComponent(id || ''));
+        case 'invoices': return Lists.invoices();
+        case 'customers': return Lists.customers();
+        case 'cust': return Lists.customer(decodeURIComponent(id || ''));
+        case 'devices': return DevicesScreen.render();
+        case 'prefs': return PrefsScreen.render();
+        case 'rules': return RulesScreen.render();
+        case 'more': return MoreScreen.render();
+        default: App.current = 'home'; return HomeScreen.render();
+      }
+    } catch (e) {
+      console.error(e);
+      View.shell(r, `${View.top('⚠️ حصلت مشكلة', '')}<div class="card">${F.esc(e.message)}</div>`);
+    }
+  },
+  /* الشاشات اللى بتتغيّر لما بيانات جديدة تنزل (من غير ما نبوّظ اللى بتكتبه) */
+  LIVE: ['home', 'notif', 'devices', 'more'],
+  start: async () => {
+    if (!Api.token()) return App.route();
+    App._started = true;
+    await Data.loadCache();
+    App.route();
+    App.refresh();
+    if (!App._timer) {
+      App._timer = setInterval(() => { if (document.visibilityState === 'visible') App.refresh(false, true); }, 20000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.refresh(false, true); });
+    }
+  },
+  refresh: async (full, light) => {
+    try {
+      await Data.refresh({ full: !!full, light: !!light });
+      if (full) View.toast('✅ اتنزّل كل حاجة من جديد');
+    } catch (e) { if (!['bad-token', 'device-revoked', 'device-paused'].includes(e.code)) View.toast(Api.msg(e.code), true); }
+  },
+  loggedOut: (code) => {
+    App._started = false;
+    Data.wipe();
+    LoginScreen.render(code === 'device-paused' ? 'الجهاز ده اتوقف مؤقتاً من صاحب المعرض' : code === 'device-revoked' ? 'الجهاز ده اتفصل من حساب المعرض — ادخل تانى' : 'ادخل حساب المعرض');
+  },
+  logout: async () => {
+    if (!confirm('تخرج من حساب المعرض على الجهاز ده؟')) return;
+    await Push.off();
+    try { await Api.call('cloud_logout'); } catch (_) {}
+    Api.setSession(null);
+    App._started = false;
+    await Data.wipe();
+    location.hash = '';
+    LoginScreen.render();
+  }
+};
+window.App = App;
+
+Data.onChange((what) => {
+  if (!Api.token()) return;
+  if (what === 'data' || what === 'offline') { if (App.LIVE.includes(App.current)) App.route(); }
+});
+window.addEventListener('hashchange', App.route);
+let _w = window.innerWidth;
+window.addEventListener('resize', () => { if ((_w < 760) !== (window.innerWidth < 760) || (_w < 1000) !== (window.innerWidth < 1000)) { _w = window.innerWidth; App.route(); } else _w = window.innerWidth; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+App.start();
