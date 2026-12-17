@@ -22,6 +22,7 @@ const App = {
         case 'prefs': return PrefsScreen.render();
         case 'rules': return RulesScreen.render();
         case 'more': return MoreScreen.render();
+        case 'sale': return SaleScreen.render();
         default: App.current = 'home'; return HomeScreen.render();
       }
     } catch (e) {
@@ -29,7 +30,7 @@ const App = {
       View.shell(r, `${View.top('⚠️ حصلت مشكلة', '')}<div class="card">${F.esc(e.message)}</div>`);
     }
   },
-  ADMIN: ['notif', 'devices', 'prefs', 'rules'],
+  ADMIN: ['notif', 'devices', 'prefs', 'rules', 'sale'],
   /* الشاشات اللى بتتغيّر لما بيانات جديدة تنزل (من غير ما نبوّظ اللى بتكتبه) */
   LIVE: ['home', 'notif', 'devices', 'more'],
   start: async () => {

@@ -12,6 +12,7 @@ const MoreScreen = {
         <div class="acts"><button class="btn btn-gray" onclick="App.lock()">🔒 اقفل الموبايل أو غيّر الشخص</button>
           <span id="bioBtn"></span></div></div>` : ''}
       ${Me.admin() ? `<div class="card">
+        ${item('#/sale', '🧾', 'فاتورة جديدة', 'تتبعت لكمبيوتر المعرض ويسجّلها')}
         ${item('#/devices', '🖥️', 'أجهزة المعرض', 'إيقاف مؤقت • فصل • رجّعه')}
         ${item('#/prefs', '⚙️', 'الإشعارات اللى تجيلى', 'اختار اللى يهمك + شاشة القفل')}
         ${item('#/rules', '🛡️', 'لو النت فصل', 'أقصى مدة + العمليات اللى محتاجة كودك')}

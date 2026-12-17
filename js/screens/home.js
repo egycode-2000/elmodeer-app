@@ -43,6 +43,7 @@ const HomeScreen = {
 
     View.shell('home', `
       ${View.top(F.esc(acc.name || 'المعرض'), st, View.isTabletSide() ? { pill: F.dateLong() } : null)}
+      ${Me.admin() ? '<a class="btn btn-or w100" href="#/sale" style="margin:0 0 12px;font-size:16px;padding:13px">🧾 فاتورة جديدة</a>' : ''}
       ${kpis}${check}
       <div class="home-grid"><div>${left}</div><div>${right}</div></div>`);
   },
