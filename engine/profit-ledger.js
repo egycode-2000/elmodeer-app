@@ -86,7 +86,7 @@ const ProfitLedger = {
     return {
       revenue: r(revenue), cogs: r(cogs), gross: r(revenue - cogs),
       returnsMargin: RL.margin, returnsDamage: RL.damage, returnsLoss: RL.total,
-      returnsTotal: r(rets.reduce((a, x) => a + (x.amount || 0), 0)), returnsCount: rets.length,
+      returnsTotal: r(SalesBook.returnsTotal ? SalesBook.returnsTotal(inR) : rets.reduce((a, x) => a + (x.amount || 0), 0)), returnsCount: rets.length,
       wasteLoss: r(wasteLoss), expenses: r(expenses), personal: r(personal), deposits: r(deposits),
       net, invoiceCount: SalesBook.count ? SalesBook.count(invs) : invs.length
     };

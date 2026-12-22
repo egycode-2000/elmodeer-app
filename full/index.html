@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<script src="../tablet/pre.js"></script>
+<link rel="stylesheet" href="../tablet/tablet.css">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>نظام إدارة المعارض ELMODEER by EGYCODE</title>
+
+<!-- ============================================================
+     🔒 Content Security Policy (CSP) - يمنع XSS وحقن السكريبتات
+     ============================================================ -->
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'self';
+  script-src 'self' 'unsafe-inline' 'unsafe-eval';
+  style-src 'self' 'unsafe-inline';
+  img-src 'self' data: blob: https:;
+  connect-src 'self' https://api.example.com https://lsfvoskhcnlomkhkhson.supabase.co;
+  font-src 'self' https://fonts.gstatic.com;
+  media-src 'self';
+  object-src 'none';
+  frame-src 'none';
+  form-action 'self';
+  base-uri 'self';
+">
+
+<!-- ============================================================
+     🚀 Splash Screen — يظهر فوراً (inline CSS عشان مفيش استنا)
+     ============================================================ -->
+<style>
+  #appSplash {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: linear-gradient(135deg, #FF6B35 0%, #FF9A56 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.4s ease-out;
+  }
+  #appSplash.hidden { opacity: 0; pointer-events: none; }
+  .splash-logo {
+    width: 120px;
+    height: 120px;
+    border-radius: 28px;
+    background: rgba(255,255,255,0.15);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    padding: 20px;
+    animation: splashPulse 1.5s ease-in-out infinite;
+  }
+  .splash-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  @keyframes splashPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  .splash-title {
+    color: white;
+    font-size: 32px;
+    font-weight: 900;
+    margin: 24px 0 8px;
+    letter-spacing: 1px;
+    font-family: 'Cairo', 'Tahoma', 'Segoe UI', sans-serif;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  .splash-subtitle {
+    color: rgba(255,255,255,0.85);
+    font-size: 14px;
+    font-weight: 600;
+    font-family: 'Cairo', 'Tahoma', 'Segoe UI', sans-serif;
+  }
+  .splash-loader {
+    margin-top: 32px;
+    width: 40px;
+    height: 40px;
+    border: 3px solid rgba(255,255,255,0.25);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: splashSpin 0.8s linear infinite;
+  }
+  @keyframes splashSpin {
+    to { transform: rotate(360deg); }
+  }
+</style>
+
+<!-- ============================================================
+     🎨 EGYCODE ERP V5 — Modular CSS
+     ============================================================ -->
+<link rel="stylesheet" href="styles/fonts.css"/>
+<link rel="stylesheet" href="styles/base.css"/>
+<link rel="stylesheet" href="styles/density.css"/>
+<link rel="stylesheet" href="styles/components.css"/>
+<link rel="stylesheet" href="styles/branding.css"/>
+<link rel="stylesheet" href="styles/ai-assistant.css"/>
+<link rel="stylesheet" href="styles/person-page.css"/> <!-- 👤 V16 -->
+<link rel="stylesheet" href="styles/v19.css"/> <!-- 🔢🧮 V19 -->
+<link rel="stylesheet" href="styles/tx-log.css"/> <!-- 📒 V20.3: سجل الحركات -->
+<link rel="stylesheet" href="styles/accounts-hr.css"/> <!-- 💰👥 V20.3 -->
+
+<!-- ============================================================
+     ⚙️ Core Modules (الأساس - يحمل أولاً)
+     الترتيب: theme → license → sanitizer (جديد) → ui → storage → auth → lazy-render
+     ============================================================ -->
+<script src="scripts/core/input-guard.js" defer></script> <!-- 🛡️ لازم يفضل الأول: علاج زرار المسافة في البحث -->
+<script src="scripts/core/window-guard.js" defer></script> <!-- 🪟 V20.3: القفل بالضغط برّه + السكرول تحت الماوس -->
+<script src="scripts/core/focus-fix.js" defer></script> <!-- 🧊 V10: علاج التهنيجة بعد رسايل التأكيد + سكرول النوافذ -->
+<script src="scripts/config/theme.js" defer></script>
+<script src="scripts/core/license.js" defer></script>
+<script src="scripts/core/ui-utils.js" defer></script>
+
+<!-- 🛡️ وحدة الحماية من XSS وتنقية المدخلات (جديدة) -->
+<script src="scripts/core/sanitizer.js" defer></script>
+
+<script src="scripts/core/storage.js" defer></script>
+<script src="scripts/core/pay-methods.js" defer></script>
+<script src="scripts/core/action-feedback.js" defer></script> <!-- 🔔 إشعار التنفيذ + شبكة أمان الأخطاء -->
+<script src="scripts/core/click-doctor.js" defer></script> <!-- 🩺 V20.3: مسجّل الدوسات الضايعة (بيتقرا من النافذة المخفية) -->
+<script src="scripts/core/report-kit.js" defer></script> <!-- 🏷️ ترويسة وفوتر وأدوات التقارير -->
+<script src="scripts/core/version-check.js" defer></script> <!-- 🩺 فحص النسخة -->
+<script src="scripts/core/brand.js" defer></script>
+<script src="scripts/core/demo-mode.js" defer></script> <!-- 🧪 الوضع التجريبى (بيتشغّل من نافذة الكود الخفى) -->
+<script src="scripts/core/msg-vars.js" defer></script> <!-- 🔤 محرّك متغيّرات الرسايل — كل المتغيّرات فى كل قالب -->
+<script src="scripts/core/msg-preview.js" defer></script> <!-- 👁️ معاينة أى رسالة قبل الإرسال -->
+<script src="scripts/core/secret-code.js" defer></script> <!-- 🔐 الكود الخفى — يشتغل فى أى شاشة فى البرنامج -->
+<script src="scripts/core/return-template.js" defer></script> <!-- ↩️ شكل إيصال المرتجع --> <!-- 🎨 ترويسة وتوقيع موحّد لكل الرسايل -->
+<script src="scripts/core/invoice-template.js" defer></script> <!-- 🧾 قالب الفاتورة المرسلة -->
+<script src="scripts/core/whatsapp.js" defer></script> <!-- 📲 محرّك رسائل الواتساب -->
+<script src="scripts/core/wa-web.js" defer></script> <!-- 📲 V16: واتساب ويب جوه البرنامج -->
+<script src="scripts/core/auth.js" defer></script>
+<script src="scripts/core/pin-recovery.js" defer></script> <!-- 🆘 V20.0.1: نسيت الرقم السرى -->
+<script src="scripts/core/lazy-render.js" defer></script>
+<script src="scripts/core/num-field.js" defer></script> <!-- 🔢 V19: خانة الأرقام الذكية -->
+<script src="scripts/core/calc.js" defer></script>
+<script src="scripts/config/showcase-flag.js" defer></script> <!-- 🎬 V19.3: علامة نسخة العرض (false فى النسخة العادية) -->
+<script src="scripts/core/showcase.js" defer></script> <!-- 🎬 V19.3: نسخة العرض --> <!-- 🧮 V19: الآلة الحاسبة العايمة -->
+<script src="scripts/core/perf-meter.js" defer></script> <!-- 🩺 V19: عدّاد السرعة -->
+<script src="scripts/core/units.js" defer></script> <!-- 📏 وحدات الأصناف + المتوسط المرجّح + الباركود الداخلى -->
+<script src="scripts/core/explain.js" defer></script> <!-- 🧾 الرسايل المفسّرة -->
+<script src="scripts/core/wa-events.js" defer></script> <!-- 📲 أحداث الواتساب -->
+<script src="scripts/core/due-tracker.js" defer></script> <!-- ⏳ متابعة مواعيد الآجل -->
+<script src="scripts/core/smart-search.js" defer></script> <!-- 🔍 البحث الذكى + الإكمال التلقائى (لازم قبل searchable-select) -->
+<script src="scripts/core/searchable-select.js" defer></script>
+<script src="scripts/core/suppliers-ledger.js" defer></script>
+<script src="scripts/core/suppliers-ledger.test.js" defer></script>
+<script src="scripts/core/idx.js" defer></script> <!-- ⚡ V19.1: فهرس الأصناف والأشخاص -->
+<script src="scripts/core/contact-ledger.js" defer></script>
+<script src="scripts/core/balances.js" defer></script> <!-- 🔗 V19: مصدر واحد للأرصدة + فحص التطابق -->
+<script src="scripts/core/data-repair.js" defer></script> <!-- 🩺 V20.2: تصليح أثر التصفير القديم -->
+<script src="scripts/core/invoice-book.js" defer></script> <!-- ✏️ V19.6: الفاتورة الحالية + تعديل الفواتير + أرقام المبيعات -->
+<script src="scripts/core/cash-ledger.js" defer></script>
+<script src="scripts/core/ac-modal.js" defer></script> <!-- 🪟 V20.3: نافذة الحسابات والموظفين (زراير ثابتة تحت) -->
+<script src="scripts/core/safes.js" defer></script> <!-- 💰 V20.3: الخزن والحسابات والعمولة والتقفيل -->
+<script src="scripts/core/hr.js" defer></script> <!-- 👥 V20.3: الموظفين والحضور -->
+<script src="scripts/core/payroll.js" defer></script> <!-- 👥 V20.3: المسير ودفتر الموظف -->
+<script src="scripts/core/profit-ledger.js" defer></script>
+<script src="scripts/core/tx-book.js" defer></script> <!-- 📒 V20.3: كل الحركات + البحث (مشترك مع الموبايل) -->
+
+<!-- ============================================================
+     🧩 Business Modules
+     ============================================================ -->
+<script src="scripts/core/print-kit.js" defer></script> <!-- 🖨️ V10: طباعة الورقة بس + حفظ PDF -->
+<script src="scripts/core/space-guard.js" defer></script> <!-- 📏 V19.9: تحذير المساحة -->
+<script src="scripts/core/invoice-send.js" defer></script>
+<script src="scripts/core/updater-ui.js" defer></script> <!-- 🔄 V19.8: التحديث التلقائى --> <!-- 🧾 V19.8: إرسال الفاتورة كلام أو PDF -->
+<script src="scripts/modules/print.js" defer></script>
+<script src="scripts/modules/statement-book.js" defer></script> <!-- 📒 V16: كشف الحساب شكل الدفتر -->
+<script src="scripts/modules/shifts.js" defer></script> <!-- 🟢 V10: الوردية والعد الأعمى + تقارير X و Z -->
+<script src="scripts/modules/dashboard.js" defer></script>
+<script src="scripts/modules/inventory.js" defer></script>
+<script src="scripts/modules/item-form.js" defer></script> <!-- ➕ صنف جديد بالخطوات -->
+<script src="scripts/modules/purchase.js" defer></script> <!-- 📦 فاتورة شراء من مورد -->
+<script src="scripts/modules/stock-count.js" defer></script> <!-- 📋 V10: الجرد -->
+<script src="scripts/modules/purchase-return.js" defer></script> <!-- 🔙 V10: مرتجع المشتريات -->
+<script src="scripts/modules/layaway.js" defer></script> <!-- 📦 V10: حجز صنف مش موجود + "وصل" -->
+<script src="scripts/modules/exchange.js" defer></script> <!-- 🔄 V10: التبديل -->
+<script src="scripts/modules/invoice-edit-ui.js" defer></script> <!-- ✏️ V19.6: زرار تعديل الفاتورة -->
+<script src="scripts/core/whats-new.js" defer></script> <!-- 📣 V19.6: نافذة الجديد فى التحديث -->
+<script src="scripts/core/privacy.js" defer></script> <!-- 🔒 V10: حجب عملاء وموردين عن الموظفين -->
+<script src="scripts/modules/labels.js" defer></script> <!-- 🏷️ V10: طباعة الباركود -->
+<script src="scripts/modules/owner-account.js" defer></script> <!-- 👤 V10: حساب صاحب المعرض -->
+<script src="scripts/core/global-search.js" defer></script> <!-- 🔍 V10: شريط البحث الكبير -->
+<script src="scripts/core/shortcuts.js" defer></script> <!-- ⌨️ V10: الاختصارات -->
+<script src="scripts/core/dash-layout.js" defer></script> <!-- 🏠 V10: ترتيب لوحة التحكم -->
+<script src="scripts/modules/person.js" defer></script> <!-- 📒 V10: صفحة العميل والمورد + تعديل الدفعات + التعاملات بدون بضاعة -->
+<script src="scripts/modules/person-page.js" defer></script> <!-- 👤 V16: صفحة العميل والمورد الكاملة -->
+<script src="scripts/modules/wa-box.js" defer></script> <!-- 📲 V16: صندوق الواتساب والكروت السريعة -->
+<script src="scripts/modules/stock-adjust.js" defer></script> <!-- ➕🗑️ V10: الإضافة والهالك -->
+<script src="scripts/modules/setup-wizard.js" defer></script> <!-- 🧭 معالج أول تشغيل -->
+<script src="scripts/vendor/fflate.min.js" defer></script> <!-- 📦 فك ملفات xlsx (MIT) -->
+<script src="scripts/modules/import-contacts.js" defer></script> <!-- 📥 استيراد العملاء والموردين من Excel -->
+<script src="scripts/modules/suppliers.js" defer></script>
+<script src="scripts/modules/sales.js" defer></script>
+<script src="scripts/modules/customers.js" defer></script>
+<script src="scripts/modules/expenses.js" defer></script>
+<script src="scripts/modules/tx-log.js" defer></script> <!-- 📒 V20.3: شاشة سجل الحركات -->
+<script src="scripts/modules/accounts.js" defer></script> <!-- 💰 V20.3: شاشة الحسابات -->
+<script src="scripts/modules/employees.js" defer></script> <!-- 👥 V20.3: شاشة الموظفين -->
+<script src="scripts/modules/attendance.js" defer></script> <!-- 👥 V20.3: الحضور -->
+<script src="scripts/modules/payroll-ui.js" defer></script> <!-- 👥 V20.3: المسير -->
+<script src="scripts/modules/reports.js" defer></script>
+<script src="scripts/modules/settings.js" defer></script>
+<script src="scripts/vendor/qrcode.js" defer></script> <!-- 📷 V20: QR (MIT) -->
+<script src="scripts/config/cloud-config.js" defer></script> <!-- ☁️ V20: إعداد السيرفر (مفتاح عام بس) -->
+<script src="scripts/core/cloud-catalog.js" defer></script> <!-- ☁️ V20: قايمة الأحداث والإشعارات -->
+<script src="scripts/core/cloud-docs.js" defer></script> <!-- ☁️ V20: البيانات ↔ مستندات السيرفر -->
+<script src="scripts/core/remote-actions.js" defer></script> <!-- 📲 V20.4: «نفس الزرار» من التابلت (الكمبيوتر بيعيد الحركة بنفس الدالة) -->
+<script src="scripts/core/cloud-sync.js" defer></script> <!-- ☁️ V20: الربط والرفع وقواعد الفصل -->
+<script src="scripts/modules/cloud-ui.js" defer></script> <!-- 📱 V20: الموبايل والتطبيق -->
+<script src="scripts/modules/whatsapp-ui.js" defer></script> <!-- 📲 شاشة الواتساب -->
+<script src="scripts/modules/audit.js" defer></script>
+<script src="scripts/modules/ai-assistant.js" defer></script>
+<script src="scripts/modules/ai-ui.js" defer></script>
+
+<!-- 🩹 Smart Hotfix لإصلاح الحسابات (تحميل مرة واحدة فقط) -->
+
+<script src="scripts/core/page-memory.js" defer></script> <!-- 📍 V20.3: ارجع لنفس المكان -->
+
+<!-- 🚀 App Entry Point (آخر حاجة تحمل) -->
+<script src="scripts/app.js" defer></script>
+</head>
+<body>
+
+<!-- 🚀 Splash Screen — يخفي تلقائياً بعد ما الـ App يجهز -->
+<div id="appSplash">
+  <div class="splash-logo">
+    <img src="assets/logo.png" alt="ELMODEER"/>
+  </div>
+  <h1 class="splash-title">ELMODEER</h1>
+  <div class="splash-subtitle">نظام إدارة المعارض</div>
+  <div class="splash-loader"></div>
+</div>
+
+<!-- ===== شاشة التفعيل (License Activation) — تظهر لو مفيش ترخيص ===== -->
+<div id="activationOverlay" class="modal-overlay hidden" style="z-index: 9999;">
+  <div class="activation-card">
+    <div class="text-center mb-4">
+      <img src="assets/logo.png" alt="EGYCODE" class="activation-logo"/>
+      <h2 class="activation-title">تفعيل نظام ELMODEER</h2>
+      <p class="activation-subtitle">النظام يحتاج إلى ترخيص للعمل على هذا الجهاز</p>
+    </div>
+    <div class="card" style="background: var(--bg-elevated); border: 1px dashed var(--border);">
+      <label class="form-label">🖥️ بصمة هذا الجهاز</label>
+      <p class="text-xs text-gray-500 mb-2">أرسلها لـ EGYCODE للحصول على ترخيص:</p>
+      <div id="actFingerprint" class="font-bold text-center p-3 rounded select-all" style="background: var(--bg-surface); font-family: monospace; word-break: break-all; border: 1px solid var(--border); font-size: 13px;">جاري الحساب...</div>
+      <button id="actCopyBtn" class="btn btn-secondary btn-sm w-full mt-3" onclick="License.copyFingerprint()">📋 نسخ البصمة</button>
+    </div>
+    <div class="card">
+      <label class="form-label">🔑 كود التفعيل (License Token)</label>
+      <textarea id="actTokenInput" class="form-input" rows="4" placeholder="الصق كود التفعيل هنا..." style="font-family: monospace; font-size: 11px;"
+        onpaste="setTimeout(()=>{this.value=this.value.replace(/[\s\u200f\u200e]+/g,'').trim();},10)"
+        onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();License.tryActivate();}"></textarea>
+      <div id="actError" class="text-sm font-bold mt-2" style="min-height: 20px;"></div>
+      <button id="actActivateBtn" class="btn btn-primary w-full mt-3" onclick="License.tryActivate()">✅ تفعيل النظام</button>
+      <button id="actCloseBtn" class="btn btn-secondary w-full mt-2" style="display:none;" onclick="License.hideActivation()">🔙 العودة للتجربة</button>
+    </div>
+    <div class="text-center text-xs text-gray-500 mt-3">📞 للحصول على ترخيص: تواصل مع <strong>EGYCODE Software Solutions</strong></div>
+  </div>
+</div>
+
+<!-- ===== مكوّنات مشتركة: تسجيل الدخول ===== -->
+<!-- Login -->
+<div id="loginOverlay" class="modal-overlay">
+  <div class="login-card">
+    <div class="login-logo-wrap">
+      <img src="assets/logo.png" alt="EGYCODE" class="login-logo"/>
+    </div>
+    <h1 class="login-title">ELMODEER</h1>
+    <p class="login-subtitle">نظام إدارة المعارض الاحترافي</p>
+    <div class="login-divider"></div>
+    <div class="login-field">
+      <label class="form-label">الصلاحية</label>
+      <select id="loginUserSelect" class="form-select">
+        <option value="admin">المدير العام (Admin)</option>
+        <option value="assistant">المساعد (Assistant)</option>
+      </select>
+    </div>
+    <div class="login-field">
+      <label class="form-label">كلمة المرور</label>
+      <input type="password" id="loginPasswordInput" class="form-input login-password" placeholder="••••••••" autocomplete="current-password"/>
+    </div>
+    <button id="loginBtn" class="btn btn-primary login-btn">دخول النظام</button>
+    <p class="login-footer">Powered by <strong>EGYCODE</strong> Software Solutions</p>
+  </div>
+</div>
+
+<!-- ===== نوافذ الأقسام المنبثقة ===== -->
+<!-- المبيعات/POS -->
+<div id="page-sales" class="page"></div>
+
+<!-- Quick Add Customer (from POS) - 🔒 تمت إزالة inline event handlers -->
+<div id="quickCustomerModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[90%] max-w-md text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-4 border-b pb-2">➕ إضافة عميل سريع</h3>
+    <div class="mb-3"><label class="form-label">اسم العميل</label><input type="text" id="qc_name" class="form-input" maxlength="100" required/></div>
+    <div class="mb-3"><label class="form-label">الموبايل</label><input type="text" id="qc_phone" class="form-input" maxlength="15" pattern="[0-9+\-\s]+"/></div>
+    <div class="mb-3" id="qc_type_wrap"><label class="form-label">الفئة (اختيارى)</label><select id="qc_type" class="form-select"></select></div>
+    <div class="mb-4"><label class="form-label">💼 الرصيد الافتتاحى (لو فيه)</label>
+      <div style="display:flex;gap:6px;"><select id="qc_debt_type" class="form-select" style="max-width:120px;"><option value="owes">🔴 عليه</option><option value="owed">🟢 ليه</option></select>
+      <input type="number" id="qc_debt" class="form-input" value="0" min="0" step="0.01"/></div></div>
+    <div class="flex gap-2">
+      <button id="qcSaveBtn" class="btn btn-primary flex-1">حفظ وإدراج للفاتورة</button>
+      <button id="qcCancelBtn" class="btn btn-secondary">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- العملاء -->
+<div id="page-crm" class="page"></div>
+
+<!-- Edit Customer - 🔒 تمت إزالة inline event handlers -->
+<div id="editCustomerModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[90%] max-w-md text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-4 border-b pb-2">✏️ تعديل بيانات العميل</h3>
+    <input type="hidden" id="editCustId"/>
+    <div class="mb-3"><label class="form-label">الاسم</label><input type="text" id="editCustName" class="form-input" maxlength="100" required/></div>
+    <div class="mb-3"><label class="form-label">الموبايل</label><input type="text" id="editCustPhone" class="form-input" maxlength="15" pattern="[0-9+\-\s]+"/></div>
+    <div class="mb-3"><label class="form-label">العنوان</label><input type="text" id="editCustAddress" class="form-input" maxlength="200"/></div>
+    <div class="mb-3" id="editCustTypeWrap"><label class="form-label">الفئة (اختيارى)</label><select id="editCustTypeSelect" class="form-select"></select></div>
+    <div class="mb-4"><label class="form-label">💼 الرصيد الافتتاحى (اللى كان عليه أو ليه قبل البرنامج)</label>
+      <div style="display:flex;gap:6px;"><select id="editCustOpenType" class="form-select" style="max-width:120px;"><option value="owes">🔴 عليه</option><option value="owed">🟢 ليه</option></select>
+      <input type="number" id="editCustOpenAmt" class="form-input" min="0" step="0.01" placeholder="0"/></div>
+      <div id="editCustBalNow" style="font-size:12px;color:var(--text-secondary);margin-top:5px;"></div></div>
+    <div class="mb-3"><label class="form-label">⏳ أقصى آجل مسموح (اختيارى — فاضى = مفتوح)</label><input type="number" id="editCustCreditLimit" class="form-input" min="0" step="any" placeholder="مثلاً 5000"/></div>
+    <label class="mb-4" style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;"><input type="checkbox" id="editCustWaOptOut"/> 🔕 مايتبعتلوش رسايل واتساب</label>
+    <div class="flex gap-2 justify-end">
+      <button id="editCustSaveBtn" class="btn btn-primary flex-1">حفظ التعديلات</button>
+      <button id="editCustCancelBtn" class="btn btn-secondary">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- 📲 معاينة رسالة WhatsApp قبل الإرسال -->
+<div id="waPreviewModal" class="modal-overlay hidden hide-print">
+  <div class="login-card" style="max-width: 560px; text-align: right;">
+    <div style="text-align: center; margin-bottom: 16px;">
+      <div style="font-size: 44px; margin-bottom: 6px;">📲</div>
+      <h3 style="font-size: 20px; font-weight: 900; color: #25D366; margin: 0 0 4px;">معاينة رسالة WhatsApp</h3>
+      <p style="font-size: 12px; color: var(--text-secondary); margin: 0;">عدّل الرسالة قبل الإرسال إذا أردت</p>
+    </div>
+
+    <input type="hidden" id="waPreviewPhone"/>
+
+    <div style="background: var(--bg-elevated); padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; border-right: 4px solid #25D366;">
+      <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 2px;">المستلم</div>
+      <div id="waPreviewName" style="font-size: 15px; font-weight: 800; color: var(--text-primary);"></div>
+      <div id="waPreviewBadge" style="text-align:center;margin:8px 0;"></div>
+    </div>
+
+    <div class="login-field">
+      <label class="form-label">💬 نص الرسالة</label>
+      <textarea id="waPreviewMessage" rows="10"
+                style="font-size: 14px; line-height: 1.7; padding: 12px; resize: vertical; font-family: 'Cairo', Tahoma, sans-serif;"
+                class="form-input" maxlength="1000"></textarea>
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-top: 14px;">
+      <button id="waCancelBtn" class="btn btn-secondary" style="flex: 0 0 30%;">إلغاء</button>
+      <button id="waSendBtn" class="btn btn-success" style="flex: 1; background: #25D366; border-color: #25D366; color: white;">
+        📤 إرسال عبر WhatsApp
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- تحصيل دفعة -->
+<div id="collectDebtModal" class="modal-overlay hidden hide-print">
+  <div class="login-card" style="max-width: 460px; text-align: right;">
+    <div style="text-align: center; margin-bottom: 18px;">
+      <div style="font-size: 44px; margin-bottom: 6px;">💵</div>
+      <h3 style="font-size: 20px; font-weight: 900; color: var(--text-primary); margin: 0;">تحصيل دفعة</h3>
+    </div>
+    <input type="hidden" id="collectCustId"/>
+    <div style="background: var(--bg-elevated); padding: 12px 14px; border-radius: 8px; margin-bottom: 14px; border-right: 4px solid var(--gold);">
+      <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">العميل</div>
+      <div id="collectCustName" style="font-size: 16px; font-weight: 800; color: var(--text-primary);"></div>
+    </div>
+    <div style="background: var(--red-dim); padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; border-right: 4px solid var(--red);">
+      <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">المديونية الحالية</div>
+      <div id="collectCurrentDebt" style="font-size: 22px; font-weight: 900; color: var(--red);"></div>
+    </div>
+    <div class="login-field">
+      <label class="form-label">💰 المبلغ المُحصّل الآن</label>
+      <input type="number" id="collectAmount" class="form-input"
+             style="text-align: center; font-size: 22px; font-weight: 900; color: var(--green); padding: 14px;"
+             min="0" step="0.01" required>
+    </div>
+    <div class="login-field">
+      <label class="form-label">💳 طريقة التحصيل</label>
+      <select id="collectMethod" class="form-select"></select>
+    </div>
+    <div class="login-field">
+      <label class="form-label">📝 ملاحظة (اختيارى)</label>
+      <input type="text" id="collectNote" class="form-input" placeholder="مثلاً: باقى فاتورة الشهر اللى فات">
+    </div>
+    <div style="display: flex; gap: 10px; margin-top: 16px;">
+      <button id="collectCancelBtn" class="btn btn-secondary" style="flex: 0 0 30%;">إلغاء</button>
+      <button id="collectConfirmBtn" class="btn btn-success" style="flex: 1;">✅ تأكيد التحصيل</button>
+    </div>
+  </div>
+</div>
+
+<!-- Customer Statement -->
+<div id="custStmtModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[92%] max-w-2xl text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-4 border-b pb-2">🧾 كشف حساب العميل</h3>
+    <div id="custStmtBody"></div>
+    <div class="flex justify-end mt-4">
+      <button id="custStmtCloseBtn" class="btn btn-secondary">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<!-- المخزن -->
+<div id="page-inventory" class="page"></div>
+
+<!-- Edit Inventory Item -->
+<div id="editInvModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[90%] max-w-md text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-4 border-b pb-2">✏️ تعديل الصنف</h3>
+    <input type="hidden" id="editInvId"/>
+    <div class="mb-3"><label class="form-label">اسم الصنف</label><input type="text" id="editInvName" class="form-input" maxlength="100" required/></div>
+    <div class="mb-3"><label class="form-label">الباركود</label><input type="text" id="editInvBarcode" class="form-input" maxlength="50"/></div>
+    <div class="mb-3"><label class="form-label">الكمية المتاحة</label><input type="number" id="editInvQty" class="form-input" min="0" step="1"/></div>
+    <div class="mb-3"><label class="form-label">سعر التكلفة</label><input type="number" id="editInvPrice" class="form-input" min="0" step="0.01"/></div>
+    <div class="mb-4"><label class="form-label">سعر البيع</label><input type="number" id="editInvSell" class="form-input" min="0" step="0.01"/></div>
+    <div class="flex gap-2 justify-end">
+      <button id="editInvSaveBtn" class="btn btn-primary flex-1">حفظ</button>
+      <button id="editInvCancelBtn" class="btn btn-secondary">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- المصروفات والخزنة -->
+<div id="page-expenses" class="page"></div>
+<div id="page-accounts" class="page"></div> <!-- 💰 V20.3 -->
+<div id="page-employees" class="page"></div> <!-- 👥 V20.3 -->
+
+<!-- Edit Expense -->
+<div id="editExpModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[90%] max-w-md text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-4 border-b pb-2">✏️ تعديل المصروف</h3>
+    <input type="hidden" id="editExpId"/>
+    <div class="mb-3"><label class="form-label">البند</label><select id="editExpBucket" class="form-select"></select></div>
+    <div class="mb-3"><label class="form-label">البيان</label><input type="text" id="editExpReason" class="form-input" maxlength="200"/></div>
+    <div class="mb-3"><label class="form-label">👤 لمين؟ (للمرتبات — اختيارى)</label><input type="text" id="editExpPayee" class="form-input" maxlength="80"/></div>
+    <div class="mb-4"><label class="form-label">القيمة</label><input type="number" id="editExpAmount" class="form-input" min="0" step="0.01"/></div>
+    <div class="flex gap-2 justify-end">
+      <button id="editExpSaveBtn" class="btn btn-primary flex-1">حفظ</button>
+      <button id="editExpCancelBtn" class="btn btn-secondary">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- الموردين -->
+<div id="page-suppliers" class="page"></div>
+
+<!-- Pay Supplier -->
+<div id="paySupModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[90%] max-w-md text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-4 border-b pb-2">💵 سداد للمورد</h3>
+    <input type="hidden" id="paySupId"/>
+    <div class="mb-2 text-sm">المورد: <strong id="paySupName"></strong></div>
+    <div class="mb-4 text-sm">المستحق عليّ: <strong class="text-red-600" id="paySupDebt"></strong></div>
+    <div class="mb-3"><label class="form-label">المبلغ المدفوع</label><input type="number" id="paySupAmount" class="form-input text-center text-lg font-bold text-green-700" min="0" step="0.01" required/></div>
+    <div class="mb-4"><label class="form-label">طريقة الدفع</label><select id="paySupMode" class="form-select"><option value="safe">من الخزنة (يُسجّل كمصروف)</option><option value="external">دفع خارجي</option></select></div>
+    <div class="flex gap-2 justify-end">
+      <button id="paySupConfirmBtn" class="btn btn-success flex-1">✅ تأكيد السداد</button>
+      <button id="paySupCancelBtn" class="btn btn-secondary">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- Supplier Statement -->
+<div id="supStmtModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[92%] max-w-2xl text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-4 border-b pb-2">🧾 كشف حساب المورد</h3>
+    <div id="supStmtBody"></div>
+    <div class="flex justify-end mt-4">
+      <button id="supStmtCloseBtn" class="btn btn-secondary">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<!-- التقارير -->
+<div id="page-reports" class="page"></div>
+
+<!-- Edit Invoice -->
+<div id="editInvoiceModal" class="modal-overlay hidden hide-print">
+  <div class="bg-white rounded-xl p-6 w-[92%] max-w-2xl text-right shadow-2xl modal-box">
+    <h3 class="text-lg font-bold mb-2 border-b pb-2">➕ إضافة أصناف لفاتورة قائمة</h3>
+    <div class="text-sm text-gray-500 mb-3" id="editInvHead"></div>
+    <div id="editInvItems" class="mb-4"></div>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end mb-4">
+      <div><label class="form-label">الصنف</label><select id="editInvProd" class="form-select"></select></div>
+      <div><label class="form-label">الكمية</label><input type="number" id="editInvQtyNew" class="form-input" min="1" value="1" step="1"></div>
+      <div><label class="form-label">السعر</label><input type="number" id="editInvPriceNew" class="form-input" min="0" value="0" step="0.01"></div>
+      <button id="editInvAddLineBtn" class="btn btn-success">➕ إضافة الصنف</button>
+    </div>
+    <div class="flex justify-end">
+      <button id="editInvCloseBtn" class="btn btn-secondary">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===== الهيكل: السايدبار + المحتوى ===== -->
+<div id="appShell" class="hidden flex">
+  <aside class="sidebar hide-print">
+    <div class="sidebar-header p-4 border-b border-slate-200">
+      <div class="flex items-center gap-3 flex-1">
+        <img src="assets/logo.png" alt="EGY" class="sidebar-logo"/>
+        <span id="sidebarShowroomName" class="text-base font-extrabold">ELMODEER</span>
+      </div>
+    </div>
+    <nav class="flex-1 py-4">
+      <div class="nav-item active" data-page="dashboard" title="لوحة التحكم"><span>📊</span><span class="sidebar-text">لوحة التحكم</span></div>
+      <div class="nav-item" data-page="inventory" title="المخزن والجرد"><span>📦</span><span class="sidebar-text">المخزن والجرد</span></div>
+      <div class="nav-item" data-page="sales" title="المبيعات والـ POS"><span>🧾</span><span class="sidebar-text">المبيعات والـ POS</span></div>
+      <div class="nav-item" data-page="txlog" title="سجل الحركات"><span>📒</span><span class="sidebar-text">سجل الحركات</span></div>
+      <!-- 👥 V10: العملاء والموردين تحت قسم واحد -->
+      <div class="nav-group-title" title="العملاء والموردين"><span>👥</span><span class="sidebar-text">العملاء والموردين</span></div>
+      <div class="nav-item nav-sub" data-page="crm" title="العملاء"><span>👤</span><span class="sidebar-text">العملاء</span></div>
+      <div class="nav-item nav-sub" data-page="suppliers" title="الموردين"><span>🚚</span><span class="sidebar-text">الموردين</span></div>
+      <div class="nav-item" data-page="accounts" title="الحسابات"><span>💰</span><span class="sidebar-text">الحسابات</span></div> <!-- 💰 V20.3 -->
+      <div class="nav-item" data-page="expenses" title="المصروفات والخزنة"><span>💸</span><span class="sidebar-text">المصروفات والخزنة</span></div>
+      <div class="nav-item" data-page="employees" title="الموظفين"><span>👥</span><span class="sidebar-text">الموظفين</span></div> <!-- 👥 V20.3 -->
+      <div class="nav-item" data-page="reports" title="التقارير الشاملة"><span>📈</span><span class="sidebar-text">التقارير الشاملة</span></div>
+      <div class="nav-item nav-ai-special" data-page="ai" title="EGYCODE Brain - المساعد الذكي"><span>🤖</span><span class="sidebar-text">المساعد الذكي ✨</span></div>
+      <div class="nav-item" data-page="audit" title="سجل النشاط"><span>📜</span><span class="sidebar-text">سجل النشاط</span></div>
+      <div class="nav-item" data-page="whatsapp" title="واتساب المعرض"><span>📲</span><span class="sidebar-text">واتساب المعرض</span></div>
+      <div class="nav-item" data-page="settings" title="الإعدادات والصلاحيات"><span>⚙️</span><span class="sidebar-text">الإعدادات والصلاحيات</span></div>
+    </nav>
+    <div class="sidebar-footer p-3 border-t border-slate-200">
+      <!-- ⬇️ زرار تحميل التحديث — يفتح لينك جوجل درايف في المتصفح الخارجي -->
+      <button id="updateBtn" type="button" class="btn btn-sm w-full mb-2"
+              title="تحميل آخر تحديث من EGYCODE"
+              style="background:linear-gradient(135deg,#FF6B35,#F59E0B);color:#fff;border:none;font-weight:900;padding:10px;"
+              onclick="UI.openExternal('https://drive.google.com/drive/u/1/folders/1pMWmwY77R7Y5UDcqikosjStq-vY8fy3M')">
+        <span>⬇️</span><span class="sidebar-text"> نزّل التحديث من هنا</span>
+      </button>
+      <div class="flex items-center gap-2">
+        <button id="themeToggleBtn" type="button" class="theme-toggle" title="تبديل الوضع الليلي / النهاري" aria-label="تبديل الوضع">🌙</button>
+        <button id="logoutBtn" class="btn btn-danger btn-sm flex-1" title="تسجيل الخروج"><span>🚪</span><span class="sidebar-text"> تسجيل الخروج</span></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main-content flex-1">
+    <div class="print-only"><h1 id="printShowroomName"></h1><p id="printTimestamp"></p></div>
+
+    <!-- لوحة التحكم -->
+    <div id="page-dashboard" class="page active"></div>
+
+    <!-- سجل النشاط -->
+    <div id="page-audit" class="page"></div>
+
+    <div id="page-ai" class="page"></div>
+
+    <!-- الإعدادات -->
+    <div id="page-settings" class="page"></div>
+
+    <!-- واتساب المعرض -->
+    <div id="page-whatsapp" class="page"></div>
+    <div id="page-person" class="page"></div>
+    <div id="page-txlog" class="page"></div> <!-- 📒 V20.3: سجل الحركات --> <!-- 👤 V16: صفحة العميل والمورد -->
+
+  </main>
+</div>
+
+<!-- ===== طباعة الفاتورة المشتركة ===== -->
+<div id="invoicePrint"></div>
+
+<div id="toast" class="toast hidden text-white text-sm font-bold" role="status" aria-live="polite"></div>
+
+<!-- 
+  📋 ملاحظة: يجب إضافة event listeners في ملف app.js بدلاً من inline onclick
+  شوف ملف scripts/core/event-bindings.js الجديد للربط الآمن للأحداث 
+-->
+<script src="scripts/core/event-bindings.js" defer></script>
+<!-- 📲 التابلت -->
+<script src="../js/fmt.js" defer></script>
+<script src="../js/api.js" defer></script>
+<script src="../js/data.js" defer></script>
+<script src="../tablet/boot.js" defer></script>
+<script src="../tablet/notif.js" defer></script>
+<script src="../tablet/sale.js" defer></script>
+<script src="../tablet/money.js" defer></script>
+<script src="../tablet/return.js" defer></script>
+<script src="../tablet/remote.js" defer></script>
+
+
+</body>
+</html>

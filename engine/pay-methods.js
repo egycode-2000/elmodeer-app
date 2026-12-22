@@ -95,13 +95,19 @@ const PayMethods = {
     if (!id || id === 'external') return '🤝 دفع خارجي';
     if (id === 'safe') id = 'cash'; // توافق مع القيمة القديمة
     const m = PayMethods.get(id);
-    return m ? `${m.icon} ${m.name}` : id;
+    return m ? `${m.icon} ${m.name}${PayMethods._safeTag(m)}` : id;
+  },
+  /* 💰 V20.3: الحساب اللى فى خزنة غير خزنة المعرض بيتكتب جنبه اسم الخزنة */
+  _safeTag: (m) => {
+    if (!m || !m.safeId || m.safeId === 'shop') return '';
+    const s = (Core.get().safes || []).find(x => x.id === m.safeId);
+    return s ? ` — ${s.name}` : '';
   },
   shortName: (id) => {
     if (!id || id === 'external') return 'خارجي';
     if (id === 'safe') id = 'cash';
     const m = PayMethods.get(id);
-    return m ? m.name : id;
+    return m ? m.name + PayMethods._safeTag(m) : id;
   },
 
   /* ---------- الأرصدة ---------- */
@@ -260,13 +266,107 @@ const PayMethods = {
       S.expenses.push({
         id: S.nextIds.exp++, bucket: 'رسوم تحويل وسحب',
         reason: `رسوم تحويل ${PayMethods.shortName(fromId)} → ${PayMethods.shortName(toId)}${noteTxt}`,
-        amount: fee, kind: 'business', date: now
+        amount: fee, kind: 'business', date: now,
+        payMethod: fromId   // 🐛 V20.3: كانت ناقصة ← لو المصروف اتحذف كان المبلغ بيرجع للكاش بدل الحساب اللى اتدفع منه
       });
     }
 
     Core.log('تحويل بين الحسابات',
       `${UI.cur(amount)} من ${PayMethods.shortName(fromId)} إلى ${PayMethods.shortName(toId)}${fee > 0 ? ` (رسوم ${UI.cur(fee)})` : ''}`);
     return { ok: true };
+  },
+
+  /* ============================================================
+     📒 V20.3: أجزاء التحويل (الخارجة + الداخلة + الرسوم + مصروف الرسوم)
+     كلهم اتسجّلوا بنفس الوقت بالظبط (now واحدة فى transfer)
+     ============================================================ */
+  transferParts: (outMove) => {
+    const S = Core.get(), M = S.cashMoves || [];
+    const out = (outMove && typeof outMove === 'object') ? outMove : M.find(m => m.id === outMove);
+    if (!out || out.kind !== 'transfer-out') return null;
+    /* 💰 Safes.transfer (V20.3) بيحط علامة xfer على الحركات التلاتة ← دى الأول؛ القديم بالوقت والمبلغ */
+    const same = (m) => out.xfer ? m.xfer === out.xfer : m.date === out.date;
+    const inn = M.find(m => m.kind === 'transfer-in' && same(m) && Math.abs(m.amount - out.amount) < 0.005) || null;
+    const fee = M.find(m => m.kind === 'transfer-fee' && same(m) && m.methodId === out.methodId) || null;
+    const feeExp = fee ? ((S.expenses || []).find(x => x.date === out.date && Math.abs((x.amount || 0) - fee.amount) < 0.005 && /رسوم تحويل/.test(x.bucket || '')) || null) : null;
+    return { out, inn, fee, feeExp };
+  },
+
+  /* 🐛 V20.3: مصروفات «رسوم تحويل وسحب» القديمة اللى اتسجّلت من غير الحساب اللى اتدفعت منه
+     ← بنكمّلها من حركة الرسوم اللى بنفس الوقت (مرة واحدة • مابتغيّرش أى رصيد) */
+  repairFeeMethods: () => {
+    const S = Core.get();
+    if (!S || !S.settings || S.settings._feeMethodV203) return 0;
+    if (typeof Core.canWrite === 'function' && !Core.canWrite()) return 0;
+    const fees = (S.cashMoves || []).filter(m => m.kind === 'transfer-fee' && m.methodId);
+    let n = 0;
+    (S.expenses || []).forEach(x => {
+      if (!x || x.payMethod || !/رسوم تحويل/.test(x.bucket || '')) return;
+      const m = fees.find(f => f.date === x.date && Math.abs(f.amount - (x.amount || 0)) < 0.005);
+      if (m) { x.payMethod = m.methodId; n++; }
+    });
+    S.settings._feeMethodV203 = true;
+    if (n && Core.log) Core.log('تصليح بيانات', `${n} مصروف رسوم تحويل اتكتب عليه الحساب اللى اتدفع منه`);
+    Core.save();
+    return n;
+  },
+
+  /* ============================================================
+     ⛔ V20.3: إلغاء تحويل بحركة عكسية (زى البنوك — التحويل مابيتعدّلش)
+     • الحركات القديمة مابتتمسحش: بتتعلّم reversedBy وتفضل ظاهرة مشطوبة
+     • حركة عكسية: الفلوس تطلع من الحساب اللى استلم وترجع للى حوّل
+     • refundFee: الرسوم كمان ترجع (لو التحويل ماحصلش أصلاً) ← مصروف الرسوم
+       بيتشال من المصروفات (زى «حذف مصروف» بالظبط) ونسخته بتتحفظ على الحركة
+     • كله يا يتعمل كامل يا مايتعملش (snapshot)
+     ============================================================ */
+  reverseTransfer: (outId, reason, opts) => {
+    opts = opts || {};
+    const S = Core.get();
+    reason = String(reason || '').trim();
+    if (!reason) return { ok: false, error: 'اكتب السبب' };
+    const P = PayMethods.transferParts(outId);
+    if (!P) return { ok: false, error: 'التحويل مش موجود' };
+    if (P.out.reversedBy || P.out.cancelled) return { ok: false, error: 'التحويل ده اتلغى قبل كده' };
+    if (!P.inn) return { ok: false, error: 'مش لاقى الجزء الداخل من التحويل' };
+    if (P.inn.reversedBy) return { ok: false, error: 'الجزء الداخل اتلغى قبل كده' };
+    if (!PayMethods.canDebit(P.inn.methodId, P.inn.amount)) {
+      return { ok: false, error: `رصيد ${PayMethods.shortName(P.inn.methodId)} مش كفاية عشان الفلوس ترجع منه (المطلوب ${Explain.money(P.inn.amount)})` };
+    }
+    const refundFee = !!(opts.refundFee && P.fee && !P.fee.reversedBy);
+    const snap = JSON.stringify({ cashMoves: S.cashMoves, expenses: S.expenses, safeBalance: S.safeBalance, methodBalances: S.methodBalances, nextIds: S.nextIds });
+    try {
+      const now = new Date().toISOString();
+      const by = (typeof Auth !== 'undefined' && Auth.userName) ? Auth.userName() : '';
+      let shiftNote = '';
+      if (typeof Shifts !== 'undefined' && Shifts.all) {
+        const sh = Shifts.all().find(s => s.status === 'closed' && new Date(P.out.date) >= new Date(s.openedAt) && new Date(P.out.date) <= new Date(s.closedAt));
+        if (sh) shiftNote = ` (تعديل على وردية Z رقم ${sh.zNo})`;
+      }
+      const from = PayMethods.shortName(P.out.methodId), to = PayMethods.shortName(P.inn.methodId);
+      const base = { type: 'إلغاء تحويل', kind: 'reversal', date: now };
+      const r1 = PayMethods.debit(P.inn.methodId, P.inn.amount, Object.assign({}, base, {
+        description: `إلغاء تحويل من ${from} ← ${to} — ${reason}${shiftNote}`, extra: { reversalOf: P.inn.id } }));
+      const r2 = PayMethods.credit(P.out.methodId, P.out.amount, Object.assign({}, base, {
+        description: `إلغاء تحويل — الفلوس رجعت لـ ${from} — ${reason}${shiftNote}`, extra: { reversalOf: P.out.id } }));
+      if (!r1 || !r2) throw new Error('مقدرتش أسجّل الحركة العكسية');
+      P.inn.reversedBy = r1.id; P.out.reversedBy = r2.id;
+      let feeBack = 0;
+      if (refundFee) {
+        const r3 = PayMethods.credit(P.fee.methodId, P.fee.amount, Object.assign({}, base, {
+          description: `رسوم التحويل رجعت لـ ${PayMethods.shortName(P.fee.methodId)} — ${reason}`, extra: { reversalOf: P.fee.id } }));
+        if (!r3) throw new Error('مقدرتش أرجّع الرسوم');
+        P.fee.reversedBy = r3.id; feeBack = P.fee.amount;
+        if (P.feeExp) S.expenses = (S.expenses || []).filter(x => x !== P.feeExp);
+      }
+      P.out.cancelled = { at: now, by, reason, feeRefunded: feeBack, feeExpense: refundFee && P.feeExp ? Object.assign({}, P.feeExp) : null };
+      Core.log('إلغاء تحويل', `${Explain.money(P.out.amount)} من ${from} ← ${to}${feeBack ? ` + الرسوم ${Explain.money(feeBack)} رجعت` : ''} — السبب: ${reason}${shiftNote}`);
+      Core.save();
+      return { ok: true, feeRefunded: feeBack };
+    } catch (err) {
+      Object.assign(S, JSON.parse(snap));
+      console.error('[PayMethods.reverseTransfer]', err);
+      return { ok: false, error: err.message };
+    }
   },
 
   /* ============================================================
@@ -284,9 +384,17 @@ const PayMethods = {
     if (!allowExt && selectedId === 'external') selectedId = 'cash';
     const ext = (includeExternal && allowExt)
       ? `<option value="external" ${selectedId === 'external' ? 'selected' : ''}>🤝 دفع خارجي (مش من حساباتنا)</option>` : '';
-    const methods = PayMethods.active().map(m =>
-      `<option value="${m.id}" ${m.id === selectedId ? 'selected' : ''}>${m.icon} ${UI.esc(m.name)}</option>`
-    ).join('');
+    /* 💰 V20.3: حسابات الخزن الداخلية (حمادة، محمد…) بتظهر مجمّعة باسم الخزنة؛
+       حسابات الخزنة الخارجية مابتظهرش فى البيع والتحصيل */
+    const safes = Core.get().safes || [];
+    const extSafes = new Set(safes.filter(s => s.kind === 'external').map(s => s.id));
+    const list = PayMethods.active().filter(m => !extSafes.has(m.safeId) || m.id === selectedId);
+    const opt = (m) => `<option value="${m.id}" ${m.id === selectedId ? 'selected' : ''}>${m.icon} ${UI.esc(m.name)}</option>`;
+    const groups = {};
+    list.forEach(m => { const k = m.safeId || 'shop'; (groups[k] = groups[k] || []).push(m); });
+    const keys = Object.keys(groups);
+    const methods = keys.length <= 1 ? list.map(opt).join('')
+      : keys.map(k => { const s = safes.find(x => x.id === k); return `<optgroup label="${UI.esc(s ? s.name : 'خزنة المعرض')}">${groups[k].map(opt).join('')}</optgroup>`; }).join('');
     return externalFirst ? (ext + methods) : (methods + ext);
   },
 

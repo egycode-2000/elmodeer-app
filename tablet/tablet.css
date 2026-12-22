@@ -1,0 +1,77 @@
+/* ============================================================
+   📲 tablet.css — إضافات «الشاشة الكاملة» على التابلت
+   (فوق ستايل برنامج الويندوز نفسه — مابيغيّرش فيه حاجة)
+   ============================================================ */
+body.tb-on { --top-offset: 44px; padding-top: 44px !important; padding-bottom: 64px !important; }
+#tbBar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: #0f172a; color: #fff; z-index: 9990;
+  display: flex; align-items: center; gap: 10px; padding: 0 12px; font: 700 13px Cairo, sans-serif; direction: rtl; }
+#tbBar .tb-who { background: #1e293b; border-radius: 10px; padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+#tbBar .tb-st { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .95; }
+#tbBar .tb-st.warn { color: #fdba74; } #tbBar .tb-st.off { color: #cbd5e1; }
+#tbBar button { font-family: inherit; cursor: pointer; border: none; }
+#tbBar .tb-btn { background: #334155; color: #fff; border-radius: 10px; padding: 6px 12px; font-weight: 800; font-size: 12.5px; white-space: nowrap; min-height: 34px; }
+#tbBar .tb-btn.or { background: #f97316; }
+#tbBar .tb-chipbtn { background: none; padding: 0; }
+.tb-chip { display: inline-block; border-radius: 20px; padding: 5px 12px; font-weight: 900; font-size: 12.5px; white-space: nowrap; }
+.tb-chip.view { background: #e0f2fe; color: #075985; } .tb-chip.full { background: #dcfce7; color: #166534; } .tb-chip.temp { background: #fef3c7; color: #92400e; }
+/* الزراير المقفولة */
+button.tb-locked { position: relative; filter: grayscale(.9) opacity(.5); }
+button.tb-locked .tb-tag.sm { top: -6px; left: -6px; padding: 1px 5px; font-size: 10px; }
+button.tb-locked .tb-tag { position: absolute; top: 6px; left: 6px; background: #0f172a; color: #fff; font: 800 11px Cairo, sans-serif; border-radius: 8px; padding: 2px 8px; pointer-events: none; }
+/* النافذة */
+.tb-modal-bg { position: fixed; inset: 0; background: #0f172a99; z-index: 100000; display: flex; align-items: center; justify-content: center; font-family: Cairo, sans-serif; direction: rtl; }
+.tb-modal { background: #fff; border-radius: 20px; width: min(760px, 94vw); max-height: 92vh; overflow: auto; display: flex; flex-direction: column; box-shadow: 0 30px 60px #0006; color: #0f172a; }
+.tb-mh { padding: 16px 20px; border-bottom: 1px solid #e2e8f0; } .tb-mh b { font-size: 19px; font-weight: 900; } .tb-mh small { display: block; color: #64748b; font-size: 12.5px; }
+.tb-mb { padding: 14px 20px; } .tb-mf { padding: 12px 20px; border-top: 1px solid #e2e8f0; display: flex; gap: 8px; position: sticky; bottom: 0; background: #fff; }
+.tb-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tb-opt { border: 2px solid #e2e8f0; border-radius: 16px; padding: 14px; font-size: 13px; line-height: 1.9; color: #334155; cursor: pointer; }
+.tb-opt.sel { border-color: #FF6B35; background: #fff7ed; } .tb-opt h4 { font-size: 17px; font-weight: 900; color: #0f172a; margin: 0 0 4px; }
+.tb-sec { font-weight: 900; color: #FF6B35; font-size: 14px; margin: 12px 0 4px; }
+.tb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.tb-tg { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed #e2e8f0; font-size: 13.5px; font-weight: 700; }
+.tb-tg.soon { color: #94a3b8; } .tb-tg small { font-size: 11px; color: #f97316; } .tb-tg input { width: 22px; height: 22px; accent-color: #16a34a; }
+.tb-note { color: #b91c1c; font-weight: 800; font-size: 13px; min-height: 20px; margin-top: 6px; }
+#tbSplash { position: fixed; inset: 0; background: #f6f7fb; z-index: 100001; display: flex; align-items: center; justify-content: center; font-family: Cairo, sans-serif; direction: rtl; }
+#tbSplash .tbs-card { background: #fff; border-radius: 20px; padding: 26px 30px; text-align: center; box-shadow: 0 10px 30px #0f172a22; max-width: 460px; line-height: 2; }
+/* 🔔 الإشعارات تحت — نص شفافة */
+#tbStrip { position: fixed; left: 12px; right: 12px; bottom: 10px; height: 50px; z-index: 9989; border-radius: 16px;
+  background: rgba(15, 23, 42, .72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff;
+  display: flex; align-items: center; gap: 12px; padding: 0 14px; font: 700 13.5px Cairo, sans-serif; direction: rtl; box-shadow: 0 8px 24px #0f172a40; cursor: pointer; transition: opacity .2s; }
+#tbStrip.hide { opacity: 0; pointer-events: none; }
+#tbStrip .tbs-bell { position: relative; font-size: 18px; } #tbStrip .tbs-bell i { position: absolute; top: -8px; left: -12px; background: #ef4444; border-radius: 10px; padding: 0 6px; font: 900 11px Cairo; font-style: normal; }
+#tbStrip .tbs-last { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tbStrip .tbs-up { background: rgba(255, 255, 255, .18); border-radius: 10px; padding: 4px 12px; white-space: nowrap; }
+#tbNotifs { position: fixed; left: 12px; right: 12px; bottom: 10px; height: 36vh; min-height: 240px; z-index: 9989; border-radius: 20px;
+  background: rgba(255, 255, 255, .80); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 -10px 40px #0f172a40;
+  font-family: Cairo, sans-serif; direction: rtl; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .6);
+  transform: translateY(115%); transition: transform .25s ease; color: #0f172a; }
+#tbNotifs.on { transform: none; }
+.tbn-grab { position: absolute; top: 6px; left: 50%; width: 54px; height: 6px; border-radius: 3px; background: #94a3b8; transform: translateX(-50%); cursor: pointer; }
+.tbn-hd { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; } .tbn-hd b { font-size: 16px; font-weight: 900; }
+.tbn-chips { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
+.tbn-chips button, .tbn-close { font-family: inherit; border: 1px solid #cbd5e1; border-radius: 20px; padding: 3px 12px; font-size: 12.5px; font-weight: 800; color: #334155; background: rgba(255, 255, 255, .6); cursor: pointer; min-height: 32px; }
+.tbn-chips button.on { background: #FF6B35; color: #fff; border-color: #FF6B35; }
+.tbn-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 14px 12px; flex: 1; overflow: auto; }
+.tbn-row { display: flex; gap: 10px; align-items: center; background: rgba(255, 255, 255, .6); border-radius: 12px; margin-bottom: 6px; padding: 7px 10px; font-size: 13px; line-height: 1.6; }
+.tbn-row.tap { cursor: pointer; } .tbn-row small { display: block; color: #64748b; font-size: 11px; } .tbn-t { flex: 1; }
+.tbn-ic { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 17px; flex: 0 0 34px; }
+.tbn-amt { font-weight: 900; } .tbn-amt.red { color: #dc2626; } .tbn-empty { grid-column: 1 / -1; text-align: center; color: #64748b; padding: 20px; }
+#tbPop { position: fixed; left: 24px; bottom: 72px; z-index: 9991; width: min(420px, 90vw); border-radius: 14px; background: rgba(255, 255, 255, .9);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 10px 30px #0f172a40; font-family: Cairo, sans-serif; direction: rtl;
+  padding: 8px 10px; border-right: 5px solid #16a34a; transition: opacity .3s, transform .3s; cursor: pointer; }
+#tbPop.out { opacity: 0; transform: translateY(10px); } #tbPop .tbp-h { font: 900 12px Cairo; color: #16a34a; margin: 0 4px 2px; } #tbPop .tbn-row { margin: 0; background: none; }
+/* موبايل كبير بالطول: الشريط والزراير أصغر */
+@media (max-width: 760px) {
+  #tbBar .tb-who, #tbBar .tb-st { display: none; } #tbBar { justify-content: flex-start; }
+  .tb-opts, .tb-grid, .tbn-cols { grid-template-columns: 1fr; } #tbNotifs { height: 55vh; }
+}
+/* حاجات الكمبيوتر بس + مكان الشريط جنب القائمة */
+body.tb-on #updateBtn, body.tb-on #updCard { display: none !important; }
+body.tb-on #calcFab { bottom: 74px !important; }
+#tbStrip, #tbNotifs { right: calc(var(--tb-side, 0px) + 12px); }
+/* شاشة البيع: الشريط بيستخبى عشان زراير الدفع — والجرس بيبقى فوق */
+#tbBar .tb-bell { display: none; position: relative; }
+#tbBar .tb-bell i { position: absolute; top: -6px; left: -6px; background: #ef4444; border-radius: 10px; padding: 0 5px; font: 900 10px Cairo; font-style: normal; }
+body.tb-on.tb-pos #tbStrip { display: none !important; }
+body.tb-on.tb-pos #tbBar .tb-bell { display: inline-block; }
+body.tb-notif-open #calcFab { display: none !important; }

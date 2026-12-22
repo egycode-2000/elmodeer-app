@@ -17,7 +17,7 @@ const HomeScreen = {
     // 👤 V20.1: كل كارت حسب صلاحية اللى فاتح (نفس صلاحيات الكمبيوتر)
     const kpis = T ? `
       <div class="kpis">
-        ${Me.can('viewSalesTotal') ? `<div class="k"><div class="l">مبيعات النهارده</div><div class="v">${F.n(T.sales)}</div><div class="s">${T.invoices} فاتورة</div></div>` : `<div class="k"><div class="l">فواتير النهارده</div><div class="v">${T.invoices}</div><div class="s gray">&nbsp;</div></div>`}
+        ${Me.can('viewSalesTotal') ? `<div class="k"><div class="l">صافى مبيعات النهارده</div><div class="v">${F.n(T.netSales != null ? T.netSales : T.sales)}</div><div class="s">${T.invoices} فاتورة${T.returnsTotal ? ` • مبيعات ${F.n(T.sales)} − مرتجع ${F.n(T.returnsTotal)}` : ''}</div></div>` : `<div class="k"><div class="l">فواتير النهارده</div><div class="v">${T.invoices}</div><div class="s gray">&nbsp;</div></div>`}
         ${Me.can('showProfits') ? `<div class="k"><div class="l">صافى الربح النهارده</div><div class="v">${F.money(T.profit)}</div><div class="s">من سلّم الربح</div></div>` : ''}
         ${Me.can('manageExpenses') ? `<div class="k"><div class="l">الخزنة (كاش)</div><div class="v">${F.money(T.cash)}</div><div class="s gray">${others || '&nbsp;'}</div></div>` : ''}
         <div class="k"><div class="l">متبقى على العملاء</div><div class="v">${F.n(T.onCustomers)}</div><div class="s ${T.late ? 'red' : 'gray'}">${T.late ? T.late + ' متأخرين' : 'مفيش متأخرين'}</div></div>
@@ -44,8 +44,9 @@ const HomeScreen = {
     View.shell('home', `
       ${View.top(F.esc(acc.name || 'المعرض'), st, View.isTabletSide() ? { pill: F.dateLong() } : null)}
       ${Me.admin() ? '<a class="btn btn-or w100" href="#/sale" style="margin:0 0 12px;font-size:16px;padding:13px">🧾 فاتورة جديدة</a>' : ''}
-      ${kpis}${check}
+      ${Push.bannerHTML()}${kpis}${check}
       <div class="home-grid"><div>${left}</div><div>${right}</div></div>`);
+    Push.refreshBanner();   // 🔔 V20.2.1
   },
   lowSheet: () => {
     const T = CloudDocs.today();

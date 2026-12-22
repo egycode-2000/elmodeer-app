@@ -1,0 +1,459 @@
+/* ============================================================
+   components.css — Reusable UI Components
+   Cards, Buttons, Forms, Tables, Badges, Modals, Toggles
+   ============================================================ */
+
+/* ============================================================
+   📦 Cards
+   ============================================================ */
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: var(--d-card-pad);
+  margin-bottom: var(--d-card-mb);
+  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);
+}
+
+.card-title {
+  font-size: var(--d-card-title);
+  font-weight: 700;
+  margin-bottom: 10px;
+  padding-bottom: 7px;
+  border-bottom: 2px solid var(--border-light);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+[data-theme="dark"] .card { box-shadow: 0 4px 6px -1px rgba(0,0,0,0.5); }
+
+/* ============================================================
+   📝 Forms
+   ============================================================ */
+.form-input,
+.form-select {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: var(--d-input-pad);
+  color: var(--text-primary);
+  font-family: 'Cairo', sans-serif;
+  font-size: var(--d-input-fs);
+  outline: none;
+  width: 100%;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.form-input:focus,
+.form-select:focus {
+  border-color: var(--gold);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 4px var(--gold-dim);
+}
+
+.form-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  display: block;
+  margin-bottom: 3px;
+}
+
+textarea.form-input {
+  resize: vertical;
+  min-height: 60px;
+}
+
+/* ============================================================
+   🔘 Buttons
+   ============================================================ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: var(--d-btn-pad);
+  border-radius: 4px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  border: none;
+  font-family: 'Cairo', sans-serif;
+  font-size: var(--d-btn-fs);
+  line-height: 1;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+}
+
+.btn:active { transform: translateY(1px); }
+
+.btn-primary {
+  background: var(--gold);
+  color: white;
+  box-shadow: 0 1px 2px rgba(113,75,103,0.20);
+}
+.btn-primary:hover {
+  background: var(--gold-light);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(113,75,103,0.30);
+}
+
+.btn-secondary {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border);
+}
+.btn-secondary:hover {
+  background: var(--bg-hover);
+  border-color: var(--gold);
+}
+
+.btn-danger {
+  background: var(--red-dim);
+  color: var(--red);
+  border: 1.5px solid var(--red);
+}
+.btn-danger:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+.btn-success {
+  background: var(--green-dim);
+  color: var(--green);
+  border: 1.5px solid var(--green);
+}
+.btn-success:hover {
+  background: var(--green);
+  color: #fff;
+}
+
+.btn-sm {
+  padding: var(--d-btn-sm-pad);
+  font-size: 11px;
+  border-radius: 4px;
+}
+
+[data-theme="dark"] .btn-secondary { background: var(--bg-elevated); }
+[data-theme="dark"] .btn-secondary:hover { background: var(--bg-hover); }
+[data-theme="dark"] .btn-primary { box-shadow: 0 1px 2px rgba(184,148,174,0.30); }
+
+/* ============================================================
+   📊 Tables
+   ============================================================ */
+.table-wrapper {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+}
+
+thead tr {
+  background: var(--bg-elevated);
+  border-bottom: 2px solid var(--border-light);
+}
+
+thead th {
+  padding: var(--d-table-pad);
+  font-size: var(--d-table-fs);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+tbody tr {
+  border-bottom: 1px solid var(--border-light);
+  background: var(--bg-surface);
+}
+
+tbody tr:hover { background: var(--bg-hover); }
+
+tbody td {
+  padding: var(--d-table-pad);
+  font-size: var(--d-table-fs);
+  color: var(--text-primary);
+}
+
+/* ============================================================
+   🏷️ Badges
+   ============================================================ */
+.badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.badge-green { background: var(--green-dim); color: var(--green); }
+.badge-red { background: var(--red-dim); color: var(--red); }
+.badge-gold { background: var(--gold-dim); color: var(--gold); }
+.badge-blue { background: var(--blue-dim); color: var(--blue); }
+.badge-gray { background: var(--bg-hover); color: var(--text-secondary); }
+
+/* ============================================================
+   🧭 Navigation (Sidebar Items)
+   ============================================================ */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: var(--d-nav-pad);
+  font-size: var(--d-nav-fs);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-weight: 600;
+  cursor: pointer;
+  border-right: 4px solid transparent;
+  transition: all 0.2s ease;
+}
+.nav-item span:first-child { font-size: 15px; }
+.nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.nav-item.active {
+  background: var(--gold-dim);
+  color: var(--gold);
+  border-right-color: var(--gold);
+}
+.nav-item.hidden-perm { display: none !important; }
+
+/* ============================================================
+   🌙 Theme Toggle Button
+   ============================================================ */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 18px;
+  transition: all 0.2s ease;
+  font-family: 'Cairo', sans-serif;
+  flex-shrink: 0;
+}
+.theme-toggle:hover {
+  background: var(--gold-dim);
+  border-color: var(--gold);
+  color: var(--gold);
+  transform: translateY(-1px);
+}
+.theme-toggle:active { transform: translateY(0); }
+
+/* ============================================================
+   📧 Invoice Rows (Gmail-style Expand)
+   ============================================================ */
+.invoice-row {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.invoice-row:hover { background: var(--bg-hover) !important; }
+
+.inv-chevron {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--gold);
+  margin-left: 6px;
+  transition: transform 0.2s ease;
+}
+
+.inv-contents-row td { background: var(--bg-elevated); }
+
+[data-theme="dark"] .inv-contents-row .bg-white {
+  background-color: var(--bg-surface) !important;
+}
+[data-theme="dark"] .inv-contents-row td { background: var(--bg-base); }
+
+/* ============================================================
+   🔄 Toggle Switches
+   ============================================================ */
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #cbd5e1;
+  transition: .3s;
+  border-radius: 30px;
+}
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  right: 4px;   /* 🔧 V20.3: كان left فالدايرة بتخرج برّه المفتاح لما يتفتح */
+  bottom: 4px;
+  background-color: white;
+  transition: .3s;
+  border-radius: 50%;
+}
+input:checked + .slider { background-color: var(--gold); }
+input:checked + .slider:before { transform: translateX(-22px); }
+
+/* ============================================================
+   🔐 Permissions Grid
+   ============================================================ */
+.perm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  margin-bottom: 10px;
+  background: var(--bg-elevated);
+  transition: all .2s ease;
+}
+.perm-row:hover { border-color: var(--gold); }
+.perm-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.perm-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.perm-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ============================================================
+   📊 CSS Bar Chart (V5 - Offline)
+   ============================================================ */
+.chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 4px;
+}
+.chart-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chart-label {
+  width: 160px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chart-track {
+  flex: 1;
+  background: var(--bg-hover);
+  border-radius: 8px;
+  height: 28px;
+  overflow: hidden;
+  position: relative;
+}
+.chart-fill {
+  height: 100%;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  color: white;
+  font-weight: 800;
+  font-size: 12px;
+  min-width: 38px;
+  transition: width 0.6s cubic-bezier(0.22,1,0.36,1);
+}
+.chart-fill.top { background: linear-gradient(90deg, var(--green), #34d399); }
+.chart-fill.mid { background: linear-gradient(90deg, var(--gold), var(--gold-light)); }
+.chart-fill.low { background: linear-gradient(90deg, var(--red), #f87171); }
+
+/* ============================================================
+   🍞 Toast Notifications
+   ============================================================ */
+/* 🔔 V20.1: الإشعار تحت على الجنب (زى ويندوز والبرامج المشهورة) — 3 ثوانى
+   على الشمال لأن القائمة على اليمين، ولو واتساب ظاهر بيروح جنب القائمة (person-page.css) */
+#toast { position: fixed; bottom: 24px; left: 24px; z-index: 99999; max-width: min(420px, calc(100vw - 48px));
+  padding: 12px 18px; border-radius: 12px; line-height: 1.7; box-shadow: 0 10px 30px rgba(0,0,0,.22);
+  transition: opacity .25s ease, transform .25s ease; opacity: 1; transform: translateY(0); }
+#toast.hidden { display: block !important; opacity: 0; transform: translateY(16px); pointer-events: none; }
+
+/* ============================================================
+   🧾 تكبير نافذة كشف الحساب (العميل والمورد) + ظبط المحتوى
+   عشان المحتوى ماكانش متزنق داخل النافذة الصغيرة
+   ============================================================ */
+#custStmtModal .modal-box,
+#suppStmtModal .modal-box,
+#unifiedStmtModal .modal-box {
+  max-width: min(960px, 95vw) !important;   /* أوسع من max-w-2xl القديمة */
+  width: 95% !important;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+/* الكروت والجداول جوه النافذة تحترم عرضها (تمنع التزنيق) */
+#custStmtModal .table-wrapper,
+#suppStmtModal .table-wrapper,
+#unifiedStmtModal .table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+}
+#custStmtModal table,
+#suppStmtModal table,
+#unifiedStmtModal table {
+  min-width: 520px;   /* الجدول يتحرك أفقياً بدل ما يتقطع */
+}
+
+/* ============================================================
+   📐 هوامش آمنة داخل كل النوافذ (Safe Area) — مبدأ Apple
+   المحتوى مايلزقش في أطراف النافذة من أي جانب
+   ============================================================ */
+.modal-box,
+.login-card {
+  padding: clamp(16px, 3vw, 28px) !important;   /* هامش داخلي من كل الجوانب */
+  box-sizing: border-box;
+}
+
+/* عنوان النافذة ياخد مسافة تحته */
+.modal-box > h3:first-child,
+.modal-box > h2:first-child {
+  margin-bottom: 14px;
+}
+
+/* أي جدول أو كارت جوه النافذة ياخد مسافة بسيطة من الأطراف */
+.modal-box .table-wrapper,
+.modal-box .grid {
+  margin-inline: auto;
+}
+
+/* 👥 V10: قسم العملاء فى القايمة الجانبية */
+.nav-group-title { display: flex; align-items: center; gap: 10px; padding: 10px 18px 4px; font-size: 11.5px; font-weight: 900; color: var(--text-secondary); letter-spacing: .3px; }
+.nav-item.nav-sub { padding-inline-start: 30px; }
+.sidebar.collapsed .nav-group-title .sidebar-text { display: none; }
+
+/* 🔘 V20.3: زرار فيه سطر شرح تحت العنوان ← الشرح ينزل تحته ويتلفّ، ومايركبش على الزرار اللى جنبه */
+.btn:has(> div:only-child) { flex-direction: column; gap: 2px; white-space: normal; line-height: 1.5; min-width: 0; }

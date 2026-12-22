@@ -1,0 +1,56 @@
+/* ============================================================
+   📒 tx-log.css — شاشة «سجل الحركات» (V20.3)
+   ============================================================ */
+.txl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.txl-head h1 { margin: 0; font-size: 24px; font-weight: 900; }
+.txl-sub { color: var(--text-secondary); font-size: 13px; }
+.txl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.txl-tab { border: 1px solid var(--border); background: var(--bg-surface); border-radius: 999px; padding: 7px 14px; font-weight: 800; font-size: 14px;
+  color: var(--text-primary); display: flex; gap: 6px; align-items: center; cursor: pointer; font-family: inherit; }
+.txl-tab small { background: var(--bg-elevated); border-radius: 999px; padding: 0 8px; font-weight: 800; color: var(--text-secondary); }
+.txl-tab.on { background: var(--brand, #FF6B35); color: #fff; border-color: var(--brand, #FF6B35); }
+.txl-tab.on small { background: rgba(255,255,255,.25); color: #fff; }
+.txl-bar { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 10px; align-items: end; }
+@media (max-width: 1100px) { .txl-bar { grid-template-columns: 1fr 1fr; } }
+.txl-chips { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.txl-chip { font-size: 12.5px; font-weight: 800; border-radius: 8px; padding: 5px 11px; background: var(--bg-elevated); color: var(--text-primary);
+  border: none; cursor: pointer; font-family: inherit; }
+.txl-chip.on { background: #0f172a; color: #fff; }
+[data-theme="dark"] .txl-chip.on { background: var(--brand, #FF6B35); }
+.txl-kpis { display: flex; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
+.txl-kpi { flex: 1; min-width: 170px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; }
+.txl-kpi small { color: var(--text-secondary); font-weight: 800; }
+.txl-kpi b { display: block; font-size: 20px; }
+.txl-kpi b.green { color: #16a34a; } .txl-kpi b.red { color: #dc2626; }
+.txl-note { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; margin: 8px 0; }
+[data-theme="dark"] .txl-note { background: rgba(37,99,235,.12); color: #bfdbfe; border-color: rgba(37,99,235,.35); }
+table.txl { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.txl th { background: var(--bg-elevated); color: var(--text-secondary); font-weight: 800; text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1; }
+table.txl td { padding: 8px 10px; border-bottom: 1px solid var(--border-light, var(--border)); vertical-align: middle; }
+table.txl tr.txl-row { cursor: pointer; }
+table.txl tr.txl-row:hover td { background: var(--bg-hover); }
+table.txl tr.txl-x td { opacity: .55; }
+table.txl tr.txl-x td.txl-desc { text-decoration: line-through; }
+.txl-grp td { font-weight: 900; color: var(--text-secondary); font-size: 13px; padding: 10px 10px 4px; background: var(--bg-surface); cursor: default; }
+.txl-tag { display: inline-block; font-size: 12px; font-weight: 800; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.txl-t-sale { background: #dcfce7; color: #166534; } .txl-t-ret { background: #fee2e2; color: #991b1b; } .txl-t-pur { background: #dbeafe; color: #1e40af; }
+.txl-t-pay { background: #fef9c3; color: #854d0e; } .txl-t-tr { background: #ede9fe; color: #5b21b6; } .txl-t-exp { background: #ffe4e6; color: #9f1239; }
+.txl-mini { font-size: 11px; font-weight: 800; border-radius: 6px; padding: 1px 6px; background: var(--bg-elevated); color: var(--text-secondary); margin-inline-start: 4px; }
+.txl-ok { color: #16a34a; font-weight: 800; font-size: 12.5px; } .txl-due { color: #dc2626; font-weight: 800; font-size: 12.5px; }
+.txl-muted { color: var(--text-secondary); font-size: 12px; }
+.txl-acts { display: flex; gap: 4px; justify-content: flex-end; }
+.txl-ib { border: 1px solid var(--border); background: var(--bg-surface); border-radius: 8px; padding: 4px 7px; font-size: 14px; cursor: pointer; line-height: 1.2; }
+.txl-ib:hover { background: var(--bg-hover); }
+.txl-hl { background: #fde68a; border-radius: 3px; padding: 0 2px; color: #0f172a; }
+.txl-more { text-align: center; padding: 10px; }
+/* 🔍 نافذة الفتح (من الجنب) — الزراير ثابتة تحت ومابتعدّيش طول الشاشة */
+.txl-dim { position: fixed; inset: 0; background: rgba(15,23,42,.35); z-index: 9980; }
+.txl-drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(460px, 96vw); background: var(--bg-surface); box-shadow: 8px 0 30px rgba(15,23,42,.18);
+  z-index: 9981; display: flex; flex-direction: column; }
+.txl-dbody { flex: 1; overflow-y: auto; padding: 18px 20px 8px; }
+.txl-drawer h2 { margin: 0; font-size: 20px; font-weight: 900; }
+.txl-dl { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 14px; }
+.txl-dl b { font-weight: 800; text-align: left; }
+.txl-dfoot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--bg-surface); }
+.txl-dfoot .wide { grid-column: span 2; }
+@media print { .txl-drawer, .txl-dim { display: none !important; } }

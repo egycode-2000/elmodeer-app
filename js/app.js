@@ -16,6 +16,7 @@ const App = {
         case 'notif': return NotifScreen.render();
         case 'inv': return InvoiceScreen.render(decodeURIComponent(id || ''));
         case 'invoices': return Lists.invoices();
+        case 'tx': return TxScreen.render();   // 📒 V20.3
         case 'customers': return Lists.customers();
         case 'cust': return Lists.customer(decodeURIComponent(id || ''));
         case 'devices': return DevicesScreen.render();
@@ -39,23 +40,28 @@ const App = {
     await Data.loadCache();
     App._seen = Date.now();
     if (!Me.get()) return LockScreen.open();
+    if (FullScreen.maybe()) return;   // 🖥️ V20.4: التابلت ← الشاشة الكاملة
     App.route();
     App.refresh();
     App._timers();
+    setTimeout(() => Push.askAfterUnlock(), 800);   // 🔔 V20.2.1
   },
   /* 👤 V20.1: بعد ما الشخص يفتح */
   unlocked: () => {
     App._seen = Date.now();
+    if (FullScreen.maybe()) return;   // 🖥️ V20.4
     if (!/^#\//.test(location.hash)) location.hash = '#/home';
     App.route();
     App.refresh();
     App._timers();
+    setTimeout(() => Push.askAfterUnlock(), 800);   // 🔔 V20.2.1: تسجيل الاشتراك كل فتحة + سؤال المدير
   },
   /* 🔒 قفل: بعد 5 دقايق من غير استخدام، أو السيرفر طلب الاسم تانى، أو بإيدك */
   lock: async (fromServer) => {
     if (!Me.get() && document.getElementById('lk_dots')) return;
     const p = Me.get();
     Me.set(null);
+    Place.y = {}; Place.trail = [];
     View.closeSheet();
     if (!fromServer && p && !p.legacy) { try { await Api.rpc('cloud_lock', { p_token: Api.token() }); } catch (_) {} }
     LockScreen.open(fromServer ? 'اكتب رقمك السرى تانى' : '');
@@ -88,6 +94,7 @@ const App = {
   },
   logout: async () => {
     if (!confirm('تخرج من حساب المعرض على الجهاز ده؟')) return;
+    Place.y = {}; Place.trail = [];
     await Push.off();
     try { await Bio.disable(); } catch (_) {}
     try { await Api.call('cloud_logout'); } catch (_) {}
@@ -104,7 +111,24 @@ Data.onChange((what) => {
   if (!Api.token() || !Me.get()) return;
   if (what === 'data' || what === 'offline') { if (App.LIVE.includes(App.current)) App.route(); }
 });
-window.addEventListener('hashchange', App.route);
+/* 📍 V20.3: ارجع لنفس المكان — كل شاشة بتفتكر انت كنت واقف فين فيها.
+   فاتورة أو عميل بيتفتحوا من أولهم، والرجوع بيرجّعك لنفس السطر فى القايمة. */
+const Place = {
+  y: {}, trail: [],
+  DETAIL: /^#\/(inv|cust|sale)\b/,
+  hash: (u) => { const i = String(u || '').indexOf('#'); return i < 0 ? '#/home' : String(u).slice(i); },
+  move: (e) => {
+    const from = Place.hash(e.oldURL), to = Place.hash(e.newURL);
+    Place.y[from] = window.scrollY || 0;
+    const back = Place.trail[Place.trail.length - 1] === to;
+    if (back) Place.trail.pop(); else { Place.trail.push(from); if (Place.trail.length > 50) Place.trail.shift(); }
+    App.route();
+    window.scrollTo(0, back || !Place.DETAIL.test(to) ? (Place.y[to] || 0) : 0);
+  }
+};
+window.Place = Place;
+try { history.scrollRestoration = 'manual'; } catch (_) {}
+window.addEventListener('hashchange', Place.move);
 let _w = window.innerWidth;
 window.addEventListener('resize', () => { if ((_w < 760) !== (window.innerWidth < 760) || (_w < 1000) !== (window.innerWidth < 1000)) { _w = window.innerWidth; App.route(); } else _w = window.innerWidth; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

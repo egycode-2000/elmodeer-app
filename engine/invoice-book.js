@@ -206,6 +206,10 @@ const SalesBook = {
   count: (list) => (list || []).filter(v => !v.isEdit).length,
   /* ☁️ V20: إجمالى المبيعات فى فترة (الفواتير + فروق التعديل بتاريخها) — مصدر واحد للوحة التحكم والتطبيق */
   total: (inRange) => SalesBook.invoices().filter(v => !inRange || inRange(v.date)).reduce((a, i) => a + (i.total || 0), 0),
+  /* ↩️ V20.2.1: إجمالى المرتجعات فى فترة (المرتجع + المرتجع من التبديل — كله فى S.returns) */
+  returnsTotal: (inRange) => (Core.get().returns || []).filter(r => r && (!inRange || inRange(r.date))).reduce((a, r) => a + (parseFloat(r.amount) || 0), 0),
+  /* 🧮 V20.2.1: «صافى المبيعات» = المبيعات − المرتجعات — مصدر واحد للوحة التحكم والتطبيق */
+  net: (inRange) => Math.round((SalesBook.total(inRange) - SalesBook.returnsTotal(inRange)) * 100) / 100,
   invalidate: () => { SalesBook._key = ''; SalesBook._cache = null; }
 };
 

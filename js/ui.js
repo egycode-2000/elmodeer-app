@@ -4,7 +4,7 @@ const View = {
   TABS: [
     { r: 'home', icon: '🏠', label: 'الرئيسية' },
     { r: 'notif', icon: '🔔', label: 'الإشعارات', badge: true },
-    { r: 'invoices', icon: '🧾', label: 'الفواتير' },
+    { r: 'tx', icon: '📒', label: 'الحركات' },   // 📒 V20.3: سجل الحركات (كان «الفواتير» — البيع تبويب جواه)
     { r: 'customers', icon: '👥', label: 'العملاء' },
     { r: 'more', icon: '☰', label: 'المزيد' }
   ],
@@ -24,7 +24,7 @@ const View = {
   /* بيرسم الصفحة كلها: القائمة + المحتوى */
   shell: (route, html) => {
     const n = View.unread();
-    const tabRoot = (r) => (r === 'inv' ? 'invoices' : r === 'cust' ? 'customers' : ['devices', 'prefs', 'rules'].includes(r) && !View.isTabletSide() ? 'more' : r);
+    const tabRoot = (r) => (r === 'inv' || r === 'invoices' ? 'tx' : r === 'cust' ? 'customers' : ['devices', 'prefs', 'rules'].includes(r) && !View.isTabletSide() ? 'more' : r);
     const on = tabRoot(route);
     const adm = Me.admin();
     const tabs = View.TABS.filter(t => adm || t.r !== 'notif'), extra = adm ? View.SIDE_EXTRA : [];

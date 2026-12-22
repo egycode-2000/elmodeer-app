@@ -477,7 +477,7 @@ const UI = {
     const done = (v) => { m.remove(); resolve(v); };
     m.querySelector('#uiAskOk').onclick = () => done(inp.value.trim());
     m.querySelector('#uiAskNo').onclick = () => done(null);
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(inp.value.trim()); else if (e.key === 'Escape') done(null); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(inp.value.trim()); else if (e.key === 'Escape') { e.preventDefault(); done(null); } });
     setTimeout(() => { inp.focus(); inp.select(); }, 30);
   }),
 

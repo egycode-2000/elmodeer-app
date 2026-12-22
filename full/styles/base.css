@@ -1,0 +1,365 @@
+/* ============================================================
+   base.css — Variables, Reset, Layout, Utilities
+   EGYCODE ERP V5 - Phase 1 Modular Build
+   ============================================================ */
+
+/* ============================================================
+   CSS Variables (Light Mode - Default)
+   ============================================================ */
+:root {
+  --gold: #2563EB; --gold-light: #3B82F6; --gold-dim: rgba(37,99,235,0.10);
+  --brand: #FF6B35; --brand-light: #FF9A56; --brand-dim: rgba(255,107,53,0.10);
+  --bg-base: #F3F4F6; --bg-surface: #FFFFFF; --bg-elevated: #F9FAFB; --bg-hover: #F1F3F5;
+  --border: #E5E7EB; --border-light: #F3F4F6;
+  --text-primary: #111827; --text-secondary: #6B7280;
+  --green: #10B981; --green-dim: rgba(16,185,129,0.10);
+  --red: #EF4444; --red-dim: rgba(239,68,68,0.10);
+  --blue: #2563EB; --blue-dim: rgba(37,99,235,0.10);
+  --scroll-track: #e5e7eb;
+  --scroll-thumb: #9ca3af;
+}
+
+/* ============================================================
+   🌙 Dark Mode Variables
+   ============================================================ */
+[data-theme="dark"] {
+  --gold: #3B82F6;
+  --gold-light: #60A5FA;
+  --gold-dim: rgba(59,130,246,0.18);
+  --brand: #FF7A47; --brand-light: #FF9A56; --brand-dim: rgba(255,122,71,0.15);
+  --bg-base: #0B132B;
+  --bg-surface: #1F2937;
+  --bg-elevated: #283548;
+  --bg-hover: #334155;
+  --border: #374151;
+  --border-light: #283548;
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+  --green: #10B981; --green-dim: rgba(16,185,129,0.22);
+  --red: #EF4444; --red-dim: rgba(239,68,68,0.22);
+  --blue: #3B82F6; --blue-dim: rgba(59,130,246,0.22);
+  --scroll-track: #1e293b;
+  --scroll-thumb: #475569;
+}
+
+body, .card, .sidebar, .form-input, .form-select, .nav-item, .btn, .table-wrapper, thead tr, tbody tr, .badge {
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+/* ============================================================
+   Body & Layout
+   ============================================================ */
+body {
+  font-family: 'Cairo', sans-serif;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  min-height: 100vh;
+  direction: rtl;
+  overflow-x: hidden;
+  font-size: var(--d-base-fs);
+  margin: 0;
+}
+
+.page { display: none; animation: fadeIn 0.3s ease-in-out; }
+.page.active { display: block; }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sidebar {
+  width: var(--d-sidebar);
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border);
+  position: fixed;
+  top: var(--top-offset, 0px); right: 0; bottom: 0;   /* 📐 V20.3: تحت شريط الفترة التجريبية */
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.sidebar nav { overflow-y: auto; flex: 1; }
+
+.main-content { padding: 0; min-height: 100vh; }
+.page { margin-right: var(--d-sidebar); padding: var(--d-padding); }
+
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(15, 23, 42, 0.8);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+}
+.modal-box { max-height: 90vh; overflow-y: auto; }
+[data-theme="dark"] .modal-overlay { background: rgba(0,0,0,0.85); }
+
+/* ============================================================
+   Utility Classes
+   ============================================================ */
+.hidden { display: none !important; }
+.flex { display: flex; }
+.grid { display: grid; }
+.flex-1 { flex: 1 1 0%; }
+.flex-wrap { flex-wrap: wrap; }
+.items-center { align-items: center; }
+.items-end { align-items: flex-end; }
+.justify-between { justify-content: space-between; }
+.justify-end { justify-content: flex-end; }
+.self-center { align-self: center; }
+.fixed { position: fixed; }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+.grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mb-0 { margin-bottom: 0; }
+.mb-2 { margin-bottom: .5rem; }
+.mb-3 { margin-bottom: .75rem; }
+.mt-1 { margin-top: .25rem; }
+.mt-2 { margin-top: .5rem; }
+.mt-3 { margin-top: .75rem; }
+.my-4 { margin-top: 1rem; margin-bottom: 1rem; }
+.p-5 { padding: 1.25rem; }
+.py-2 { padding-top: .5rem; padding-bottom: .5rem; }
+.px-3 { padding-left: .75rem; padding-right: .75rem; }
+.px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+.pb-2 { padding-bottom: .5rem; }
+.w-24 { width: 6rem; }
+.w-32 { width: 8rem; }
+.w-full { width: 100%; }
+.w-\[90\%\] { width: 90%; }
+.w-\[92\%\] { width: 92%; }
+.max-w-md { max-width: 28rem; }
+.max-w-2xl { max-width: 42rem; }
+.max-w-\[450px\] { max-width: 450px; }
+.h-\[42px\] { height: 42px; }
+.text-xs { font-size: 0.75rem; }
+.text-sm { font-size: 0.875rem; }
+.text-base { font-size: 1rem; }
+.text-lg { font-size: 1.125rem; }
+.text-xl { font-size: 1.25rem; }
+.text-4xl { font-size: 2.25rem; }
+.text-5xl { font-size: 3rem; }
+.font-bold { font-weight: 700; }
+.font-extrabold { font-weight: 800; }
+.font-black { font-weight: 900; }
+.rounded { border-radius: 0.25rem; }
+.rounded-lg { border-radius: 0.5rem; }
+.rounded-xl { border-radius: 0.75rem; }
+.border { border-width: 1px; border-style: solid; border-color: var(--border-light); }
+.border-r-4 { border-right-width: 4px; border-right-style: solid; }
+.border-t-4 { border-top-width: 4px; border-top-style: solid; }
+
+.bg-white { background-color: var(--bg-surface); }
+.bg-yellow-50 { background-color: rgba(254, 252, 232, 0.5); }
+.bg-green-50 { background-color: var(--green-dim); }
+.bg-red-50 { background-color: var(--red-dim); }
+.bg-blue-50 { background-color: var(--blue-dim); }
+.bg-gold-dim { background-color: var(--gold-dim); }
+.bg-slate-50 { background-color: var(--bg-elevated); }
+.bg-slate-100 { background-color: var(--bg-elevated); }
+.bg-slate-200 { background-color: var(--bg-hover); }
+.bg-gray-100 { background-color: var(--bg-elevated); }
+.bg-purple-50 { background-color: rgba(139, 92, 246, 0.10); }
+
+[data-theme="dark"] .bg-yellow-50 { background-color: rgba(254, 252, 232, 0.06); }
+[data-theme="dark"] .bg-white { background-color: var(--bg-surface); }
+[data-theme="dark"] .bg-slate-50,
+[data-theme="dark"] .bg-slate-100 { background-color: var(--bg-elevated); }
+[data-theme="dark"] .bg-slate-200 { background-color: var(--bg-hover); }
+[data-theme="dark"] .bg-gray-100 { background-color: var(--bg-elevated); }
+[data-theme="dark"] .bg-purple-50 { background-color: rgba(139, 92, 246, 0.18); }
+[data-theme="dark"] .bg-yellow-50,
+[data-theme="dark"] .bg-yellow-50 * { color: var(--text-primary); }
+
+.text-gray-400 { color: var(--text-secondary); }
+.text-gray-500 { color: var(--text-secondary); }
+.text-gray-600 { color: var(--text-secondary); }
+.text-gray-700 { color: var(--text-primary); }
+.text-gray-800 { color: var(--text-primary); }
+.text-green-600, .text-green-700, .text-green-800 { color: var(--green); }
+.text-red-500, .text-red-600, .text-red-700, .text-red-800 { color: var(--red); }
+.text-yellow-600, .text-yellow-700, .text-yellow-800 { color: #d97706; }
+.text-blue-600, .text-blue-700, .text-blue-800 { color: var(--blue); }
+.text-slate-700, .text-slate-800 { color: var(--text-primary); }
+.text-gold { color: var(--gold); }
+
+.border-yellow-200 { border-color: rgba(251, 191, 36, 0.3); }
+.border-yellow-300 { border-color: rgba(251, 191, 36, 0.5); }
+.border-green-200 { border-color: var(--green-dim); }
+.border-red-200 { border-color: var(--red-dim); }
+.border-red-500 { border-color: var(--red); }
+.border-red-600 { border-color: var(--red); }
+.border-blue-500 { border-color: var(--blue); }
+.border-blue-600 { border-color: var(--blue); }
+.border-green-600 { border-color: var(--green); }
+.border-slate-700 { border-color: var(--text-primary); }
+.border-indigo-600 { border-color: #6366f1; }
+.text-indigo-600, .text-indigo-700 { color: #6366f1; }
+.bg-indigo-50 { background: var(--gold-dim); }
+
+/* ============================================================
+   🎨 صناديق ملوّنة متأقلمة
+   ============================================================ */
+.tint-yellow  { background: #fef3c7; color: #92400e; }
+.tint-green   { background: #dcfce7; color: #166534; }
+.tint-blue    { background: #dbeafe; color: #1e40af; }
+.tint-red     { background: #fee2e2; color: #991b1b; }
+.tint-purple  { background: #f3e8ff; color: #6b21a8; }
+
+[data-theme="dark"] .tint-yellow  { background: rgba(251,191,36,0.15);  color: #fcd34d; }
+[data-theme="dark"] .tint-green   { background: rgba(16,185,129,0.18);  color: #6ee7b7; }
+[data-theme="dark"] .tint-blue    { background: rgba(59,130,246,0.18);  color: #93c5fd; }
+[data-theme="dark"] .tint-red     { background: rgba(239,68,68,0.18);   color: #fca5a5; }
+[data-theme="dark"] .tint-purple  { background: rgba(139,92,246,0.20);  color: #c4b5fd; }
+
+[data-theme="dark"] .tint-yellow *:not([style*="color:var"]):not(.force-color),
+[data-theme="dark"] .tint-green  *:not([style*="color:var"]):not(.force-color),
+[data-theme="dark"] .tint-blue   *:not([style*="color:var"]):not(.force-color),
+[data-theme="dark"] .tint-red    *:not([style*="color:var"]):not(.force-color),
+[data-theme="dark"] .tint-purple *:not([style*="color:var"]):not(.force-color) {
+  color: inherit;
+}
+
+/* ============================================================
+   📊 الجداول
+   ============================================================ */
+.table-wrapper {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+table { width: 100%; border-collapse: collapse; background: var(--bg-surface); }
+thead tr, table thead tr, .bg-gray-100 { background: var(--bg-elevated); }
+
+th {
+  padding: 11px 12px; text-align: right; font-weight: 800;
+  font-size: 13px; color: var(--text-primary);
+  background: var(--bg-elevated); border-bottom: 2px solid var(--border);
+  white-space: nowrap;
+}
+
+td {
+  padding: 10px 12px; font-size: 13px; color: var(--text-primary);
+  border-bottom: 1px solid var(--border-light);
+}
+
+tbody tr { background: var(--bg-surface); }
+tbody tr:nth-child(even) { background: var(--bg-elevated); }
+tbody tr:hover { background: var(--bg-hover); }
+
+[data-theme="dark"] td, [data-theme="dark"] th, [data-theme="dark"] tbody tr td { color: var(--text-primary); }
+[data-theme="dark"] table { background: var(--bg-surface); }
+[data-theme="dark"] thead tr, [data-theme="dark"] th { background: var(--bg-elevated); }
+
+/* ============================================================
+   ✕ زرار إغلاق Modal
+   ============================================================ */
+.modal-close-x {
+  position: absolute; top: 12px; left: 12px;
+  width: 36px; height: 36px;
+  background: var(--bg-elevated); border: 2px solid var(--border);
+  border-radius: 50%; cursor: pointer; font-size: 16px;
+  font-weight: 900; color: var(--text-primary);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 10; padding: 0; line-height: 1; transition: all 0.15s ease;
+}
+.modal-close-x:hover {
+  background: var(--red); border-color: var(--red);
+  color: white; transform: scale(1.08);
+}
+.modal-overlay > div:not(.modal-close-x) { position: relative; }
+.modal-overlay > div { max-height: 92vh; overflow-y: auto; }
+
+/* 📐 V20.2.1: مفيش نافذة تعدّى طول الشاشة — وزراير التأكيد ثابتة تحت
+   (المرتجع عند العميل اتقطع على شاشة لاب توب صغيرة). النافذة نفسها بتعمل سكرول،
+   وآخر صف زراير بيفضل لازق تحت قدامك مهما المحتوى طال. */
+.modal-overlay, #authGateModal, #uiAskModal { padding: 12px; box-sizing: border-box; }
+.modal-overlay > div:not(.modal-close-x),
+#authGateModal > div {
+  max-height: calc(100vh - 24px) !important;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+/* 📐 V20.3: العرض حد أقصى بس — من غير أولوية (:where) عشان مايلغيش عرض النافذة نفسها.
+   (فى 20.2.1 كان بيلغيه، فصفحة الدخول بقت 1130 بدل 420) */
+:where(.modal-overlay) > :where(div) { max-width: calc(100vw - 24px); }
+.modal-overlay > div > .btn:last-child,
+.modal-overlay > div > button:last-child,
+.modal-overlay > div > div:last-child:has(> .btn, > button),
+#authGateModal > div > div:last-child:has(> .btn, > button),
+.modal-sticky-actions {
+  position: sticky; bottom: 0; z-index: 5;
+}
+.modal-overlay > div > div:last-child:has(> .btn, > button),
+#authGateModal > div > div:last-child:has(> .btn, > button),
+.modal-sticky-actions {
+  background: inherit; padding-top: 10px; padding-bottom: 4px;
+  box-shadow: 0 -10px 12px -10px rgba(15, 23, 42, .25);
+}
+
+/* ============================================================
+   🔍 Searchable Select
+   ============================================================ */
+.searchable-select { position: relative; width: 100%; }
+.searchable-input { width: 100%; cursor: text; }
+.searchable-dropdown {
+  position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px;
+  background: var(--bg-surface); border: 2px solid var(--border);
+  border-radius: 8px; max-height: 280px; overflow-y: auto;
+  z-index: 100; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+.searchable-option {
+  padding: 10px 14px; cursor: pointer;
+  border-bottom: 1px solid var(--border-light);
+  font-size: 14px; font-weight: 600;
+  transition: background 0.1s ease; text-align: right;
+}
+.searchable-option:last-child { border-bottom: none; }
+.searchable-option:hover { background: var(--gold-dim); color: var(--gold); }
+.searchable-empty { padding: 16px; text-align: center; color: var(--text-secondary); font-size: 13px; }
+
+.border-slate-200 { border-color: var(--border-light); }
+.shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
+.cursor-pointer { cursor: pointer; }
+.overflow-hidden { overflow: hidden; }
+.overflow-y-auto { overflow-y: auto; }
+.relative { position: relative; }
+.absolute { position: absolute; }
+.top-0 { top: 0; }
+.bottom-0 { bottom: 0; }
+.right-0 { right: 0; }
+.left-0 { left: 0; }
+.inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+.z-50 { z-index: 50; }
+.z-100 { z-index: 100; }
+
+@media (min-width: 768px) {
+  .md\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .md\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lg\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lg\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ============================================================
+   📄 A4 Print Styles
+   ============================================================ */
+.print-only { display: none; }
+@media print {
+  @page { size: A4; margin: 15mm; }
+  body { background: white !important; font-size: 12pt; }
+  .sidebar, .btn, .hide-print, .nav-item, input[type="text"], input[type="number"], select, .toggle-switch, input[type="date"], input[type="month"] {
+    display: none !important;
+  }
+  .main-content { margin-right: 0 !important; padding: 0 !important; }
+  .page { margin-right: 0 !important; padding: 0 !important; }
+  .card { border: none !important; box-shadow: none !important; padding: 0 !important; margin-bottom: 20px !important; page-break-inside: avoid; }
+  .print-only { display: block !important; text-align: center; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
+  .table-wrapper { border: 1px solid #000 !important; }
+  table, th, td { border: 1px solid #000 !important; color: #000 !important; padding: 8px !important; font-size: 11pt !important; }
+  .chart-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

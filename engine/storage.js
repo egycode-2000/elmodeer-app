@@ -85,9 +85,9 @@ const Core = (() => {
       categories: ['الموردين'],   // V10: فئات العملاء اختيارية — "الموردين" نوع ثابت
       expenseBuckets: ['إيجار', 'كهرباء ومياه', 'رواتب وعمالة', 'صيانة', 'نقل وشحن', 'متنوع'],
       dashboardPeriod: 'all',
-      dashboardCards: { safe: true, salesTotal: true, suppliesTotal: true, paidSuppliers: true, owedSuppliers: true, customerDebts: true, lowStock: true, inventoryValue: true, returns: false },
+      dashboardCards: { safe: true, salesTotal: true, netSales: true, suppliesTotal: true, paidSuppliers: true, owedSuppliers: true, customerDebts: true, lowStock: true, inventoryValue: true, returns: false },
       // 👤 كروت المساعد — مستقلة تماماً عن كروت المدير (المدير هو اللى يحددها)
-      dashboardCardsAssistant: { safe: false, salesTotal: false, suppliesTotal: false, paidSuppliers: false, owedSuppliers: false, customerDebts: true, lowStock: true, inventoryValue: false, returns: false },
+      dashboardCardsAssistant: { safe: false, salesTotal: false, netSales: false, suppliesTotal: false, paidSuppliers: false, owedSuppliers: false, customerDebts: true, lowStock: true, inventoryValue: false, returns: false },
       // ⚡ أزرار الوصول السريع فى لوحة التحكم (لكل دور)
       quickActions: { newSale: true, collect: true, purchase: true, newItem: true, layaway: true, addCustomer: true, addSupply: true, expense: true, transfer: true, returnItem: true, cashStatement: true, reports: true },
       quickActionsAssistant: { newSale: true, collect: true, purchase: true, newItem: true, layaway: true, addCustomer: true, addSupply: false, expense: false, transfer: false, returnItem: true, cashStatement: false, reports: false },

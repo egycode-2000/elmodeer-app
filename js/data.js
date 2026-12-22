@@ -52,7 +52,9 @@ const Data = {
 
   /* ---------- البيانات ← محرّك الحسابات ---------- */
   rebuild: () => {
-    Core.setState(CloudDocs.rebuild([...Data.docs.values()]), { readOnly: true });
+    // 📲 V20.4: نسخة جديدة من المستندات كل مرة — عشان أى تعديل فى الذاكرة (تجربة حركة على التابلت)
+    // مايلمسش المستندات اللى نازلة من السيرفر (كان التعديل بيفضل فيها ويرجع مع أى إعادة بناء)
+    Core.setState(CloudDocs.rebuild(JSON.parse(JSON.stringify([...Data.docs.values()]))), { readOnly: true });
   },
 
   /* ---------- التنزيل ---------- */

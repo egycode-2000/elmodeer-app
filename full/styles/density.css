@@ -1,0 +1,85 @@
+/* ============================================================
+   density.css — Display Density System
+   3 Modes: Compact (default) / Normal / Comfortable
+   ============================================================ */
+
+/* ===== Compact Mode (Default) ===== */
+:root {
+  --d-sidebar: 200px;
+  --d-padding: 12px;
+  --d-card-pad: 12px;
+  --d-card-mb: 10px;
+  --d-base-fs: 13px;
+  --d-card-title: 13px;
+  --d-btn-pad: 6px 12px;
+  --d-btn-fs: 12px;
+  --d-btn-sm-pad: 4px 9px;
+  --d-input-pad: 5px 8px;
+  --d-input-fs: 12px;
+  --d-table-pad: 7px 8px;
+  --d-table-fs: 12px;
+  --d-nav-pad: 8px 14px;
+  --d-nav-fs: 13px;
+  --d-text-2xl: 1.05rem;
+  --d-text-3xl: 1.25rem;
+  --d-gap-6: 0.6rem;
+  --d-gap-4: 0.5rem;
+  --d-gap-3: 0.4rem;
+}
+
+/* ===== Normal Mode ===== */
+body.density-normal {
+  --d-sidebar: 240px;
+  --d-padding: 20px;
+  --d-card-pad: 18px;
+  --d-card-mb: 16px;
+  --d-base-fs: 14px;
+  --d-card-title: 15px;
+  --d-btn-pad: 9px 18px;
+  --d-btn-fs: 13px;
+  --d-btn-sm-pad: 6px 12px;
+  --d-input-pad: 8px 12px;
+  --d-input-fs: 13px;
+  --d-table-pad: 11px 12px;
+  --d-table-fs: 13px;
+  --d-nav-pad: 12px 20px;
+  --d-nav-fs: 14px;
+  --d-text-2xl: 1.3rem;
+  --d-text-3xl: 1.6rem;
+  --d-gap-6: 1rem;
+  --d-gap-4: 0.75rem;
+  --d-gap-3: 0.6rem;
+}
+
+/* ===== Comfortable Mode ===== */
+body.density-comfortable {
+  --d-sidebar: 280px;
+  --d-padding: 28px;
+  --d-card-pad: 24px;
+  --d-card-mb: 22px;
+  --d-base-fs: 15px;
+  --d-card-title: 17px;
+  --d-btn-pad: 13px 26px;
+  --d-btn-fs: 15px;
+  --d-btn-sm-pad: 8px 16px;
+  --d-input-pad: 11px 15px;
+  --d-input-fs: 14px;
+  --d-table-pad: 15px 16px;
+  --d-table-fs: 14px;
+  --d-nav-pad: 14px 24px;
+  --d-nav-fs: 15px;
+  --d-text-2xl: 1.5rem;
+  --d-text-3xl: 1.9rem;
+  --d-gap-6: 1.5rem;
+  --d-gap-4: 1rem;
+  --d-gap-3: 0.75rem;
+}
+
+/* ===== Apply Density Variables ===== */
+.text-2xl { font-size: var(--d-text-2xl); }
+.text-3xl { font-size: var(--d-text-3xl); }
+
+.gap-6 { gap: var(--d-gap-6); }
+.gap-4 { gap: var(--d-gap-4); }
+.gap-3 { gap: var(--d-gap-3); }
+.gap-2 { gap: .5rem; }

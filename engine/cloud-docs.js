@@ -164,11 +164,13 @@ const CloudDocs = {
     const late = typeof DueTracker !== 'undefined' && DueTracker.overdueCustomers ? DueTracker.overdueCustomers().length : 0;
     const low = typeof Units !== 'undefined' && Units.lowStock ? Units.lowStock() : [];
     const sales = r2(SalesBook.total(inDay));
+    const returnsTotal = r2(SalesBook.returnsTotal ? SalesBook.returnsTotal(inDay) : 0);
+    const netSales = SalesBook.net ? r2(SalesBook.net(inDay)) : r2(sales - returnsTotal);   // 🧮 V20.2.1
     return {
-      day: d, sales, invoices: SalesBook.count(invs), profit: r2(P.net), returns: rets.length,
+      day: d, sales, returnsTotal, netSales, invoices: SalesBook.count(invs), profit: r2(P.net), returns: rets.length,
       cash: r2(cash), others, onCustomers: r2(BT.custOnThem), late,
       lowStock: low.slice(0, 30).map(i => ({ id: i.id, name: i.name, qty: i.qty })), lowCount: low.length,
-      text: `مبيعات ${UI.cur(sales)} • صافى ربح ${ProfitLedger.netText ? ProfitLedger.netText(P.net) : UI.cur(P.net)} • ${SalesBook.count(invs)} فاتورة • ${rets.length} مرتجع`
+      text: `مبيعات ${UI.cur(sales)} • صافى المبيعات ${UI.cur(netSales)} • صافى ربح ${ProfitLedger.netText ? ProfitLedger.netText(P.net) : UI.cur(P.net)} • ${SalesBook.count(invs)} فاتورة • ${rets.length} مرتجع`
     };
   }
 };

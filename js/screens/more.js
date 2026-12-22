@@ -11,6 +11,10 @@ const MoreScreen = {
         <div class="kv" id="bioRow" style="display:none"><span>👆 الفتح بالبصمة أو الوش</span><b>${Bio.get() && Bio.get().uid === (Me.get() || {}).id ? '✅ شغال' : 'مقفول'}</b></div>
         <div class="acts"><button class="btn btn-gray" onclick="App.lock()">🔒 اقفل الموبايل أو غيّر الشخص</button>
           <span id="bioBtn"></span></div></div>` : ''}
+      <div class="card"><h3>🖥️ الشاشة الكاملة (زى الويندوز)</h3>
+        <div class="muted" style="line-height:1.9;margin-bottom:8px">نفس شاشات البرنامج على الكمبيوتر + الإشعارات تحت. بتفتح لوحدها على التابلت.</div>
+        <div class="chips" style="padding:0">${[['auto', 'تلقائى (التابلت)'], ['always', 'دايماً'], ['never', 'لأ']].map(([k, l]) => `<button class="chip ${FullScreen.pref() === k ? 'on' : ''}" onclick="FullScreen.setPref('${k}')">${l}</button>`).join('')}</div>
+        <div class="acts"><button class="btn btn-or" onclick="FullScreen.go()">🖥️ افتحها دلوقتى</button></div></div>
       ${Me.admin() ? `<div class="card">
         ${item('#/sale', '🧾', 'فاتورة جديدة', 'تتبعت لكمبيوتر المعرض ويسجّلها')}
         ${item('#/devices', '🖥️', 'أجهزة المعرض', 'إيقاف مؤقت • فصل • رجّعه')}

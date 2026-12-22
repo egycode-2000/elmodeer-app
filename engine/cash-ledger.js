@@ -28,7 +28,10 @@ const CashLedger = {
     const moves = [];
     const wantAll = !methodId || methodId === 'all';
 
+    // 📒 V20.3: fromDate ممكن تبقى دالة inRange(iso) — عشان اليوم المحلى (سجل الحركات) يبقى نفس الفترة بالظبط
+    const fnRange = typeof fromDate === 'function' ? fromDate : null;
     const inRange = (d) => {
+      if (fnRange) return CashLedger._validDate(d) && fnRange(d);
       if (!fromDate && !toDate) return true;
       if (!CashLedger._validDate(d)) return false;
       const t = new Date(d).getTime();
