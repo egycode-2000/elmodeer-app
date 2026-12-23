@@ -81,7 +81,10 @@
       CloudDocs.rows(Core.get()).forEach((r, k) => m.set(k, r.h));
       return m;
     },
-    baseline: () => { try { Tablet.base = Tablet.snapshot(); } catch (e) { console.warn('[Tablet] baseline', e); Tablet.base = null; } },
+    /* الشاشات بتكمّل حاجات ناقصة فى الذاكرة وهى بترسم (زى «خزنة المعرض» الافتراضية) ← تتعمل قبل الصورة
+       عشان ماتتحسبش «تعديل» وتطلع رسالة غلط */
+    normalize: () => { try { if (typeof Safes !== 'undefined' && Safes.all) Safes.all(); } catch (_) {} },
+    baseline: () => { Tablet.normalize(); try { Tablet.base = Tablet.snapshot(); } catch (e) { console.warn('[Tablet] baseline', e); Tablet.base = null; } },
     /* إيه اللى اتغيّر عن السيرفر؟ ← أسامى القوايم */
     changed: () => {
       if (!Tablet.base) return [];
@@ -112,8 +115,10 @@
         const ch = Tablet.changed();
         if (!ch.length) return;
         const onlySettings = ch.every(c => c === '_root');
-        // شاشات بتحفظ اختيارات العرض لوحدها (من غير ما حد يدوس) ← ترجع من غير رسالة
-        if (onlySettings && Date.now() - Tablet._tap > 1500) return Tablet.revert('');
+        // شاشات بتكمّل الإعدادات الناقصة لوحدها وهى بترسم (من غير ما حد يدوس) ← تتقبل فى الذاكرة بس ومن غير رسالة.
+        // (كانت بترجع ← الشاشة ترسم تانى ← تكمّل تانى ← ترجع… لفّة مابتخلصش وصفحة الإعدادات مفتوحة) — التابلت عمره ما بيرفع حاجة
+        if (onlySettings && Date.now() - Tablet._tap > 1500) return Tablet.baseline();
+        if (onlySettings) Tablet._tap = 0;      // رسالة واحدة بس للدوسة
         Tablet.revert(onlySettings
           ? '⚙️ الإعدادات بتتغيّر من كمبيوتر المعرض بس — ماحصلش أى تغيير'
           : Tablet.mode() === 'view'
@@ -205,11 +210,11 @@
     },
     afterInit: () => {
       const lo = document.getElementById('logoutBtn');
-      if (lo) { lo.onclick = () => Tablet.lockNow(); lo.innerHTML = '🔒 اقفل التابلت'; }
+      if (lo) { lo.onclick = () => Tablet.lockNow(); lo.innerHTML = '<span>🔒</span><span class="sidebar-text"> اقفل التابلت</span>'; }
       document.querySelectorAll('.nav-item[data-page="whatsapp"]').forEach(n => n.classList.add('hidden-perm'));   // جسر الواتساب على الكمبيوتر بس
       Tablet.decorate();
       // body كله (شاشة البيع بتتفتح برا appShell) — ونتجاهل تغييرات الحاجات بتاعتنا عشان مانلفّش فى دايرة
-      const mine = (n) => { const el = n.nodeType === 1 ? n : n.parentElement; return !!(el && el.closest && el.closest('#tbBar,#tbStrip,#tbNotifs,#tbPop,#tbModal,.tb-tag,.toast,#toastContainer')); };
+      const mine = (n) => { const el = n.nodeType === 1 ? n : n.parentElement; return !!(el && el.closest && el.closest('#tbBar,#tbStrip,#tbNotifs,#tbPop,#tbModal,#tbNavDim,#mdrUpd,.tb-tag,.toast,#toastContainer')); };
       new MutationObserver((list) => {
         if (list.every(m => mine(m.target))) return;
         clearTimeout(Tablet._dT); Tablet._dT = setTimeout(Tablet.decorate, 120);
@@ -259,9 +264,15 @@
       bar.id = 'tbBar';
       document.body.appendChild(bar);
       document.body.classList.add('tb-on');
+      // 📐 V20.4.1: على الموبايل بالطول القايمة درج ورا ☰ — بتستخبى لما تختار صفحة أو تدوس برّه
+      const dim = document.createElement('div'); dim.id = 'tbNavDim'; dim.onclick = () => Tablet.nav(false);
+      document.body.appendChild(dim);
+      document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('aside.sidebar .nav-item')) Tablet.nav(false); }, true);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') Tablet.nav(false); });
       Tablet.paintBar();
       if (window.TabletNotif) TabletNotif.mount();
     },
+    nav: (open) => { document.body.classList.toggle('tb-nav-open', open == null ? !document.body.classList.contains('tb-nav-open') : !!open); },
     pcState: () => {
       const pc = Data.mainPC();
       if (!Data.online) return { cls: 'off', text: `📶 مفيش نت — آخر بيانات ${F.ago(Data.loadedAt)}` };
@@ -278,11 +289,11 @@
         : m === 'temp' ? `<span class="tb-chip temp">🔓 مفتوح مؤقتاً — ${left} د</span>`
           : '<span class="tb-chip view">👁️ متابعة بس</span>';
       const p = Me.get() || {};
-      const html = `<span class="tb-who">📲 ${UI.esc((Api.session() || {}).deviceName || 'تابلت')} • 👤 ${UI.esc(p.legacy ? 'صاحب المعرض' : (p.name || ''))}</span>
+      const html = `<button id="tbMenu" class="tb-btn" onclick="Tablet.nav()" title="القايمة">☰</button><span class="tb-who">📲 ${UI.esc((Api.session() || {}).deviceName || 'تابلت')} • 👤 ${UI.esc(p.legacy ? 'صاحب المعرض' : (p.name || ''))}</span>
         <span class="tb-st ${st.cls}">${UI.esc(st.text)}</span>
-        ${m === 'view' ? '<button class="tb-btn or" onclick="Tablet.unlockSheet()">🔓 فتح مؤقت</button>' : m === 'temp' ? '<button class="tb-btn" onclick="Tablet.endTemp()">🔒 اقفل الفتح</button>' : ''}
+        ${m === 'view' ? '<button class="tb-btn or" onclick="Tablet.unlockSheet()">🔓<span class="tb-lbl"> فتح مؤقت</span></button>' : m === 'temp' ? '<button class="tb-btn" onclick="Tablet.endTemp()">🔒<span class="tb-lbl"> اقفل الفتح</span></button>' : ''}
         <button class="tb-chipbtn" onclick="Tablet.modeSheet()" title="الجهاز ده هيشتغل إزاى؟">${chip}</button>
-        <button class="tb-btn" onclick="Tablet.simple()" title="الشكل البسيط بتاع الموبايل">📱 البسيط</button>
+        <button class="tb-btn" onclick="Tablet.simple()" title="الشكل البسيط بتاع الموبايل">📱<span class="tb-lbl"> البسيط</span></button>
         ${Me.admin() && window.TabletNotif ? `<button class="tb-btn tb-bell" onclick="TabletNotif.toggle(true)">🔔${TabletNotif.unseen() ? `<i>${TabletNotif.unseen()}</i>` : ''}</button>` : ''}`;
       if (bar._h !== html) { bar.innerHTML = html; bar._h = html; }
     },
