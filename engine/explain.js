@@ -107,6 +107,22 @@ const Explain = {
     return lines.join('\n');
   },
 
+  /* 📒 V20.5: حساب العميل وقت العملية (مرتجع • تبديل). b = {before, after, today}
+     when = «المرتجع» أو «التبديل». لو حسابه اتغيّر بعدها بيزيد سطر «حسابك النهارده». */
+  balanceNow: (bal) => bal > 0.01 ? `متبقى عليك ${Explain.money(bal)}` : bal < -0.01 ? `لك عندنا ${Explain.money(-bal)}` : 'خالص',
+  todayLine: (b) => Math.abs((b.today || 0) - (b.after || 0)) > 0.01 ? `     📅 حسابك النهارده: *${Explain.balanceNow(b.today)}*` : '',
+  eventAccount: (b, when) => {
+    const M = Explain.money, L = ['📒 *حسابك معانا:*'];
+    const delta = Math.round((b.after - b.before) * 100) / 100;
+    if (Math.abs(delta) > 0.01) {
+      L.push(b.before > 0.01 ? `     كان عليك قبل ${when}: ${M(b.before)}` : b.before < -0.01 ? `     كان لك عندنا قبل ${when}: ${M(-b.before)}` : `     كان حسابك خالص قبل ${when}`);
+      L.push(delta < 0 ? `     اتخصم من حسابك: ${M(-delta)}` : `     اتضاف على حسابك: ${M(delta)}`);
+    }
+    L.push(b.after > 0.01 ? `     📌 *المتبقى عليك بعد ${when}: ${M(b.after)}*` : b.after < -0.01 ? `     🟢 *لك عندنا بعد ${when}: ${M(-b.after)}*` : `     ✔️ *حسابك خالص بعد ${when}*`);
+    const t = Explain.todayLine(b); if (t) L.push(t);
+    return L.join('\n');
+  },
+
   /* ============================================================
      ✍️ words — المبلغ بالحروف (تفقيط)
      991 ← "فقط تسعمائة وواحد وتسعون جنيهاً لا غير"

@@ -1,0 +1,94 @@
+/* ============================================================
+   help.css — 💡 V20.5: شكل الشرح (الفقاعة • اشرحلى • ورّينى • الصفحة)
+   ============================================================ */
+.nav-item.hlp-off { display: none !important; }
+
+/* ---------- 💬 الفقاعة ---------- */
+#hlpTip, .hlp-step { position: fixed; z-index: 2147483610; width: 350px; max-width: calc(100vw - 16px); box-sizing: border-box; direction: rtl; text-align: right;
+  background: var(--bg-surface); color: var(--text-primary); border: 1.5px solid var(--border); border-radius: 16px; box-shadow: 0 18px 50px rgba(15, 23, 42, .28); padding: 14px 16px; }
+#hlpTip { pointer-events: none; animation: hlpIn .14s ease-out; }
+#hlpTip.live { pointer-events: auto; }
+@keyframes hlpIn { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { #hlpTip { animation: none; } }
+.hlp-h { font-weight: 900; font-size: 17px; margin-bottom: 4px; }
+.hlp-d { font-size: 14px; line-height: 1.9; }
+.hlp-ex { background: #fffbeb; color: #713f12; border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 13.5px; line-height: 1.9; }
+.hlp-ex b { color: #92400e; }
+.hlp-f { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.hlp-f button { font-family: inherit; font-weight: 800; font-size: 13.5px; border-radius: 10px; padding: 8px 12px; border: 1.5px solid var(--border); background: transparent; color: inherit; cursor: pointer; min-height: 38px; }
+.hlp-f .hlp-more { color: var(--blue, #2563eb); border-color: currentColor; }
+.hlp-f .hlp-next { background: #2563eb; border-color: #2563eb; color: #fff; }
+.hlp-f .hlp-end { margin-inline-start: auto; }
+.hlp-ar { position: absolute; width: 14px; height: 14px; background: var(--bg-surface); border: 1.5px solid var(--border); transform: rotate(45deg); }
+[data-side="below"] > .hlp-ar { top: -8px; border-right: 0; border-bottom: 0; }
+[data-side="above"] > .hlp-ar { bottom: -8px; border-left: 0; border-top: 0; }
+[data-side="side"] > .hlp-ar { right: -8px; border-left: 0; border-bottom: 0; }
+[data-side="free"] > .hlp-ar, .hlp-step.mid > .hlp-ar { display: none; }
+
+/* ---------- ❓ اشرحلى ---------- */
+#hlpAsk { position: fixed; inset: 0; z-index: 2147483600; cursor: help; touch-action: none; background: rgba(37, 99, 235, .05); }
+#hlpAskBar { position: fixed; z-index: 2147483612; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 20px); box-sizing: border-box;
+  direction: rtl; background: #1e3a8a; color: #fff; font-weight: 800; font-size: 15px; line-height: 1.6; border-radius: 16px; padding: 10px 16px; box-shadow: 0 12px 34px rgba(15, 23, 42, .4); }
+#hlpAskBar button { flex: 0 0 auto; font-family: inherit; font-weight: 900; font-size: 14px; border: 0; border-radius: 10px; padding: 9px 16px; background: #fff; color: #1e3a8a; cursor: pointer; min-height: 40px; }
+#hlpRing { position: fixed; z-index: 2147483605; border: 3px solid #f59e0b; border-radius: 12px; pointer-events: none; box-sizing: border-box; }
+
+/* ---------- 👆 ورّينى ---------- */
+#hlpSpot { position: fixed; inset: 0; z-index: 2147483600; }
+.hlp-hole { position: fixed; border: 3px solid #f59e0b; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, .6); box-sizing: border-box; }
+.hlp-hole.none { inset: 0; border: 0; box-shadow: none; background: rgba(15, 23, 42, .6); border-radius: 0; }
+.hlp-step { border-color: #f59e0b; }
+.hlp-step.mid { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); }
+.hlp-k { font-size: 12.5px; font-weight: 800; color: var(--text-secondary); margin-bottom: 4px; }
+
+/* ---------- 📚 الصفحة ---------- */
+.hlp-page { padding: 18px; }
+.hlp-page h2 { font-size: 22px; font-weight: 900; line-height: 1.6; }
+.hlp-page h3:not(.card-title) { font-size: 17px; font-weight: 900; margin-top: 18px; }
+.hlp-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.hlp-ttl { flex: 1; min-width: 240px; }
+.hlp-ttl p { font-size: 14px; color: var(--text-secondary); margin-top: 2px; }
+.hlp-top .form-input { flex: 1 1 260px; max-width: 360px; font-size: 15px; }
+.hlp-cats { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
+.hlp-cats button { border: 1.5px solid var(--border); background: var(--bg-surface); color: var(--text-primary); border-radius: 999px; padding: 8px 16px; font-weight: 800; font-size: 14px; font-family: inherit; cursor: pointer; }
+.hlp-cats button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.hlp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
+.hlp-c { display: flex; gap: 12px; align-items: flex-start; text-align: right; border: 1.5px solid var(--border); border-radius: 16px; background: var(--bg-surface); padding: 14px 16px; font-family: inherit; color: inherit; cursor: pointer; }
+.hlp-c:hover { border-color: #2563eb; }
+.hlp-c i { font-style: normal; font-size: 28px; line-height: 1.15; }
+.hlp-c b { font-size: 16px; }
+.hlp-c p { font-size: 13px; color: var(--text-secondary); line-height: 1.8; margin: 2px 0 0; }
+.hlp-c em { font-style: normal; font-size: 12px; font-weight: 800; color: #15803d; }
+.hlp-empty { padding: 34px 10px; text-align: center; color: var(--text-secondary); font-weight: 700; line-height: 1.9; }
+.hlp-p { font-size: 14.5px; line-height: 1.95; margin-top: 8px; }
+.hlp-page .hlp-ex { font-size: 14.5px; }
+.hlp-warn { border: 1.5px solid #f59e0b; border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 14px; line-height: 1.9; }
+.hlp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 14px; margin-top: 12px; }
+.hlp-box { border: 1.5px solid var(--border); border-radius: 16px; padding: 14px 16px; margin-top: 12px; }
+.hlp-two .hlp-box { margin-top: 0; }
+.hlp-box h4 { font-weight: 900; font-size: 16px; margin-bottom: 6px; }
+.hlp-box.ok h4 { color: #15803d; } .hlp-box.no h4 { color: #b91c1c; }
+.hlp-box ol { list-style: none; margin: 0; padding: 0; counter-reset: x; }
+.hlp-box li { counter-increment: x; display: flex; gap: 10px; font-size: 14.5px; line-height: 1.85; margin-bottom: 6px; }
+.hlp-box li::before { content: counter(x); flex: 0 0 24px; height: 24px; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 900; font-size: 13px; display: grid; place-items: center; margin-top: 2px; }
+.hlp-act { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.hlp-act > span { flex: 1; }
+.hlp-act .btn { font-weight: 800; min-height: 42px; }
+.hlp-act .hlp-big { font-weight: 900; font-size: 15px; padding: 11px 20px; }
+.hlp-back { margin-bottom: 10px; font-weight: 800; }
+.hlp-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* 🪟 الشرح فوق اللى انت فيه */
+.hlp-ov { position: fixed; inset: 0; z-index: 2147483595; background: rgba(15, 23, 42, .55); display: flex; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; }
+.hlp-win { position: relative; direction: rtl; background: var(--bg-surface); color: var(--text-primary); border-radius: 20px; width: 760px; max-width: 100%; max-height: calc(100dvh - 28px); overflow: auto; box-sizing: border-box; }
+.hlp-x { position: sticky; top: 0; float: left; z-index: 1; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--bg-surface); color: inherit; font-size: 16px; font-weight: 900; cursor: pointer; }
+
+/* 🌙 الوضع الليلى */
+.dark .hlp-ex, [data-theme="dark"] .hlp-ex, body.dark-mode .hlp-ex { background: #3b2a0a; color: #fde68a; }
+.dark .hlp-ex b, [data-theme="dark"] .hlp-ex b, body.dark-mode .hlp-ex b { color: #fbbf24; }
+.dark .hlp-box.ok h4, [data-theme="dark"] .hlp-box.ok h4, .dark .hlp-c em, [data-theme="dark"] .hlp-c em { color: #4ade80; }
+.dark .hlp-box.no h4, [data-theme="dark"] .hlp-box.no h4 { color: #f87171; }
+
+@media print { #hlpTip, #hlpAsk, #hlpAskBar, #hlpSpot, #hlpWin { display: none !important; } }
+#hlpAskBar .hlp-bb { display: flex; gap: 8px; flex: 0 0 auto; }
+#hlpAskBar .hlp-all { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .6); }
+@media (max-width: 599px) { #hlpAskBar { flex-direction: column; gap: 8px; width: calc(100vw - 20px); text-align: center; } }

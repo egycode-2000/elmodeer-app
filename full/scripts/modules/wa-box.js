@@ -68,6 +68,9 @@ const WaBox = {
         return x.sup ? `✅ إيصال سداد\nدفعنالك *${M(amt)}* — ${D(e.date)}\n${pay(e)}\nالحساب دلوقتى: *${B(x.bal)}*`
                      : `✅ إيصال استلام\nاستلمنا منك *${M(amt)}* — ${D(e.date)}\n${pay(e)}\nحسابك دلوقتى: *${B(x.bal)}*\nشكراً ليك 🌷`; }
       case 'returnx': { const e = x.lastRet; if (!e) return ''; const r = (S.returns || []).find(z => z.id === e.refId);
+        // V20.5: نفس القالب اللى فى الإعدادات (مرتجع أو تبديل)
+        const ex = r && r.exchangeId && typeof Exchange !== 'undefined' ? Exchange.all().find(z => z.id === r.exchangeId) : null;
+        if (r && e.type === 'saleReturn') return ex ? ExchangeTemplate.render(ex) : ReturnTemplate.render(r);
         const items = r && r.items ? '\n' + r.items.map(l => `• ${Explain.qty(l.qty)} ${Explain.unitOf(l)} ${l.name}`).join('\n') : '';
         return `↩️ ${r && r.mode === 'exchange' ? 'تبديل' : 'مرتجع'} رقم ${e.refId || ''} — ${D(e.date)}${items}\nقيمته: *${M(e._credit || e._debit || 0)}*\nحسابك دلوقتى: *${B(x.bal)}*`; }
       case 'arrived': { const ls = x.arrived; if (!ls.length) return '';

@@ -107,6 +107,7 @@
 <link rel="stylesheet" href="styles/v19.css"/> <!-- 🔢🧮 V19 -->
 <link rel="stylesheet" href="styles/tx-log.css"/> <!-- 📒 V20.3: سجل الحركات -->
 <link rel="stylesheet" href="styles/accounts-hr.css"/> <!-- 💰👥 V20.3 -->
+<link rel="stylesheet" href="styles/help.css"/> <!-- 💡 V20.5: الشرح والمساعدة -->
 
 <!-- ============================================================
      ⚙️ Core Modules (الأساس - يحمل أولاً)
@@ -133,7 +134,8 @@
 <script src="scripts/core/msg-vars.js" defer></script> <!-- 🔤 محرّك متغيّرات الرسايل — كل المتغيّرات فى كل قالب -->
 <script src="scripts/core/msg-preview.js" defer></script> <!-- 👁️ معاينة أى رسالة قبل الإرسال -->
 <script src="scripts/core/secret-code.js" defer></script> <!-- 🔐 الكود الخفى — يشتغل فى أى شاشة فى البرنامج -->
-<script src="scripts/core/return-template.js" defer></script> <!-- ↩️ شكل إيصال المرتجع --> <!-- 🎨 ترويسة وتوقيع موحّد لكل الرسايل -->
+<script src="scripts/core/return-template.js" defer></script> <!-- ↩️ شكل رسالة المرتجع -->
+<script src="scripts/core/exchange-template.js" defer></script> <!-- 🔄 V20.5: كلام رسالة التبديل -->
 <script src="scripts/core/invoice-template.js" defer></script> <!-- 🧾 قالب الفاتورة المرسلة -->
 <script src="scripts/core/whatsapp.js" defer></script> <!-- 📲 محرّك رسائل الواتساب -->
 <script src="scripts/core/wa-web.js" defer></script> <!-- 📲 V16: واتساب ويب جوه البرنامج -->
@@ -224,6 +226,10 @@
 
 <!-- 🩹 Smart Hotfix لإصلاح الحسابات (تحميل مرة واحدة فقط) -->
 
+<script src="scripts/core/help-tips.js" defer></script> <!-- 💡 V20.5: كلام شرح الزراير -->
+<script src="scripts/core/help-guides.js" defer></script> <!-- 📚 V20.5: مواضيع «حاجات محتاج تعرفها» -->
+<script src="scripts/core/help.js" defer></script> <!-- 💡 V20.5: محرّك الشرح (وقفة الماوس • اشرحلى • ورّينى) -->
+<script src="scripts/modules/help-page.js" defer></script> <!-- 📚 V20.5: الشاشة والمفاتيح -->
 <script src="scripts/core/page-memory.js" defer></script> <!-- 📍 V20.3: ارجع لنفس المكان -->
 
 <!-- 🚀 App Entry Point (آخر حاجة تحمل) -->
@@ -539,6 +545,7 @@
       <div class="nav-item nav-ai-special" data-page="ai" title="EGYCODE Brain - المساعد الذكي"><span>🤖</span><span class="sidebar-text">المساعد الذكي ✨</span></div>
       <div class="nav-item" data-page="audit" title="سجل النشاط"><span>📜</span><span class="sidebar-text">سجل النشاط</span></div>
       <div class="nav-item" data-page="whatsapp" title="واتساب المعرض"><span>📲</span><span class="sidebar-text">واتساب المعرض</span></div>
+      <div class="nav-item" data-page="help" title="حاجات محتاج تعرفها"><span>📚</span><span class="sidebar-text">حاجات محتاج تعرفها</span></div> <!-- 💡 V20.5 -->
       <div class="nav-item" data-page="settings" title="الإعدادات والصلاحيات"><span>⚙️</span><span class="sidebar-text">الإعدادات والصلاحيات</span></div>
     </nav>
     <div class="sidebar-footer p-3 border-t border-slate-200">
@@ -573,6 +580,7 @@
     <!-- واتساب المعرض -->
     <div id="page-whatsapp" class="page"></div>
     <div id="page-person" class="page"></div>
+    <div id="page-help" class="page"></div> <!-- 📚 V20.5: حاجات محتاج تعرفها -->
     <div id="page-txlog" class="page"></div> <!-- 📒 V20.3: سجل الحركات --> <!-- 👤 V16: صفحة العميل والمورد -->
 
   </main>

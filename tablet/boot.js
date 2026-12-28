@@ -156,6 +156,12 @@
       if (!Tablet.cfg()) setTimeout(() => Tablet.modeSheet(true), 600);   // أول مرة: الجهاز هيشتغل إزاى؟
       Tablet.timers();
       Tablet.refresh();
+      Tablet.helpIntro();
+    },
+    /* 💡 V20.5: أول مرة بعد التحديث ← كارت «البرنامج بيشرح نفسه» (بعد ما يخلص اختيار وضع الجهاز) */
+    helpIntro: () => {
+      if (Help.prefs().intro) return;
+      const t = setInterval(() => { if (document.getElementById('tbModal')) return; clearInterval(t); HelpPage.intro(); }, 900);
     },
     splash: (msg, retry) => {
       const el = document.getElementById('appSplash');
@@ -214,7 +220,7 @@
       document.querySelectorAll('.nav-item[data-page="whatsapp"]').forEach(n => n.classList.add('hidden-perm'));   // جسر الواتساب على الكمبيوتر بس
       Tablet.decorate();
       // body كله (شاشة البيع بتتفتح برا appShell) — ونتجاهل تغييرات الحاجات بتاعتنا عشان مانلفّش فى دايرة
-      const mine = (n) => { const el = n.nodeType === 1 ? n : n.parentElement; return !!(el && el.closest && el.closest('#tbBar,#tbStrip,#tbNotifs,#tbPop,#tbModal,#tbNavDim,#mdrUpd,.tb-tag,.toast,#toastContainer')); };
+      const mine = (n) => { const el = n.nodeType === 1 ? n : n.parentElement; return !!(el && el.closest && el.closest('#hlpTip,#hlpAsk,#hlpAskBar,#hlpRing,#hlpSpot,#tbBar,#tbStrip,#tbNotifs,#tbPop,#tbModal,#tbNavDim,#mdrUpd,.tb-tag,.toast,#toastContainer')); };
       new MutationObserver((list) => {
         if (list.every(m => mine(m.target))) return;
         clearTimeout(Tablet._dT); Tablet._dT = setTimeout(Tablet.decorate, 120);
@@ -294,6 +300,7 @@
         ${m === 'view' ? '<button class="tb-btn or" onclick="Tablet.unlockSheet()">🔓<span class="tb-lbl"> فتح مؤقت</span></button>' : m === 'temp' ? '<button class="tb-btn" onclick="Tablet.endTemp()">🔒<span class="tb-lbl"> اقفل الفتح</span></button>' : ''}
         <button class="tb-chipbtn" onclick="Tablet.modeSheet()" title="الجهاز ده هيشتغل إزاى؟">${chip}</button>
         <button class="tb-btn" onclick="Tablet.simple()" title="الشكل البسيط بتاع الموبايل">📱<span class="tb-lbl"> البسيط</span></button>
+        <button class="tb-btn" id="tbHelp" onclick="Help.toggleAsk()" title="دوس هنا وبعدين دوس على أى زرار، يتشرح ومايتنفذش">❓<span class="tb-lbl"> اشرحلى</span></button>
         ${Me.admin() && window.TabletNotif ? `<button class="tb-btn tb-bell" onclick="TabletNotif.toggle(true)">🔔${TabletNotif.unseen() ? `<i>${TabletNotif.unseen()}</i>` : ''}</button>` : ''}`;
       if (bar._h !== html) { bar.innerHTML = html; bar._h = html; }
     },
@@ -400,7 +407,7 @@
     /* نرسم من جديد من غير ما نقفل حاجة المستخدم فاتحها أو بيكتب فيها */
     _dirty: false,
     repaint: () => {
-      const busy = document.querySelector('#tbModal, .modal-overlay:not(.hidden), .modal:not(.hidden)')
+      const busy = document.querySelector('#hlpAsk, #hlpSpot, #hlpWin, #tbModal, .modal-overlay:not(.hidden), .modal:not(.hidden)')
         || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))
         || (document.body.dataset.page === 'sales' && SalesModule.cart && SalesModule.cart.length);
       if (busy) { Tablet._dirty = true; return; }

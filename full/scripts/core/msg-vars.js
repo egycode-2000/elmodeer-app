@@ -68,6 +68,7 @@ const MsgVars = {
     Object.values(MsgVars.CONTEXT).forEach(add);
     if (typeof InvoiceTemplate !== 'undefined') add(InvoiceTemplate.VARS);
     if (typeof ReturnTemplate !== 'undefined') add(ReturnTemplate.VARS);
+    if (typeof ExchangeTemplate !== 'undefined') add(ExchangeTemplate.VARS);
     ['customer', 'category', 'footer'].forEach(k => set.add(k));
     return set;
   },
@@ -180,6 +181,42 @@ const MsgVars = {
       ${opts.noContact ? '' : group('👤 بيانات العميل', MsgVars.CONTACT, '#2563EB')}
       ${group('🌐 عامة — شغالة فى أى رسالة', MsgVars.GLOBAL, '#7c3aed')}
     </div>`;
+  },
+
+  /* 🧩 V20.5: الخانات مقسّمة مجموعات، والاسم العربى الأول.
+     groups: [{ title, color, vars: [[token, اسم], …] }] */
+  groupsHTML: (textareaId, groups) => `<div style="background:var(--bg-surface);border:1px dashed var(--border, #cbd5e1);border-radius:8px;padding:8px 10px;margin-bottom:8px;">
+      <div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:6px;">👆 دوس على أى خانة تتحط مكان المؤشر</div>
+      ${groups.map(g => `<div style="margin-bottom:6px;"><div style="font-size:11.5px;font-weight:800;color:var(--text-secondary);margin-bottom:2px;">${g.title}</div>
+        <div style="display:flex;flex-wrap:wrap;">${g.vars.map(([v, d]) => `<button type="button" onclick="MsgVars.insert('${textareaId}','${v}')"
+          style="border:1px solid ${g.color}55;background:${g.color}14;color:${g.color};border-radius:16px;padding:4px 11px;font-size:12px;font-weight:800;cursor:pointer;margin:2px;font-family:inherit;">${d} <span style="direction:ltr;display:inline-block;font-weight:600;opacity:.7;font-size:10.5px;">${v}</span></button>`).join('')}</div></div>`).join('')}
+    </div>`,
+
+  /* ⚠️ V20.5: الخانات المكتوبة غلط فى قالب — vars = خانات القالب نفسه.
+     bad = مش معروفة خالص (الإرسال بيقف بسببها) • foreign = بتاعة رسالة تانية (هتطلع فاضية) */
+  check: (text, vars) => {
+    const names = (list) => (list || []).map(([v]) => v.replace(/[{}]/g, ''));
+    const mine = new Set([...names(vars), ...names(MsgVars.GLOBAL), ...names(MsgVars.CONTACT)]);
+    const known = MsgVars.known(), out = [], seen = new Set();
+    const RE = /\{\{?\s*([a-zA-Z_]\w*)\s*\}?\}/g;
+    let m;
+    while ((m = RE.exec(String(text || '')))) {
+      const k = m[1]; if (mine.has(k) || seen.has(k)) continue;
+      seen.add(k);
+      let best = '', d = 99;
+      mine.forEach(x => { const n = MsgVars._dist(k.toLowerCase(), x.toLowerCase()); if (n < d) { d = n; best = x; } });
+      out.push({ key: k, bad: !known.has(k), hint: d <= Math.max(2, Math.floor(k.length / 3)) ? best : '' });
+    }
+    return out;
+  },
+  _dist: (a, b) => {
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[b.length];
   },
 
   /* إدخال المتغيّر مكان المؤشر بالظبط، مش فى آخر النص */

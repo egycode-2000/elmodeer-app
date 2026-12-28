@@ -1614,24 +1614,24 @@ const SalesModule = {
     UI.waMenu(inv.customerId || 0, { invoice: inv });
   },
 
-  /* 📲 إرسال إيصال المرتجع */
-  /* 📲 إيصال المرتجع — بنفس شكل فاتورة البيع بالظبط */
+  /* ============================================================
+     📲 waReturn — إيصال المرتجع (نقطة واحدة لكل الزراير)
+     القالب من الإعدادات • مرتجع التبديل ← رسالة التبديل
+     ============================================================ */
   waReturn: (retId) => {
     const S = Core.get();
     const r = (S.returns || []).find(x => x.id === retId);
     if (!r) return UI.toast('المرتجع مش موجود', 'error');
-
-    const text = (typeof ReturnTemplate !== 'undefined')
-      ? ReturnTemplate.render(r)
-      : `↩️ إيصال مرتجع #${r.id}\nالقيمة: ${UI.cur(r.amount)}`;
-
-    const cust = S.customers.find(c => c.id === r.customerId);
-    if (cust && cust.phone) {
-      return UI.waSend(cust.phone, text, {
-        label: `مرتجع #${r.id} — ${r.customerName || ''}`, refType: 'return', refId: r.id
-      });
-    }
-    UI.whatsappPreview('', text, r.customerName || 'عميل');
+    const cust = r.customerId ? S.customers.find(c => c.id === r.customerId) : null;
+    // 🔒 موظف مايشوفش حساب العميل ده ← الإيصال بيطلع من غير الرصيد
+    const hideBalance = !!(cust && typeof Privacy !== 'undefined' && !Privacy.canSeeBalance(cust));
+    const x = r.exchangeId && typeof Exchange !== 'undefined' ? Exchange.all().find(e => e.id === r.exchangeId) : null;
+    const text = x ? ExchangeTemplate.render(x, null, { hideBalance }) : ReturnTemplate.render(r, null, { hideBalance });
+    const name = r.customerName || (cust ? cust.name : 'عميل');
+    const opts = { label: `${x ? `تبديل #${x.id}` : `مرتجع #${r.id}`} — ${name}`, name, customerId: r.customerId || null,
+      refType: x ? 'exchange' : 'return', refId: x ? x.id : r.id };
+    if (cust && cust.phone) return UI.waSend(cust.phone, text, opts);
+    UI.whatsappPreview('', text, name, opts);
   },
 
   _offerWhatsApp: (invObj, cust) => {
@@ -2112,6 +2112,7 @@ const SalesModule = {
     S.returns.slice().reverse().slice(0, 30).forEach(r => {
       const modeBadge = r.mode === 'debt'
         ? '<span class="badge" style="background:#dbeafe;color:#1e40af;font-size:10px;">💵 خصم من الدين</span>'
+        : r.mode === 'exchange' ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;font-size:10px;">🔄 تبديل</span>'
         : `<span class="badge" style="background:#fef3c7;color:#92400e;font-size:10px;">💰 رد ${UI.esc(r.refundMethod === 'external' ? 'خارجى' : PayMethods.shortName(r.refundMethod || 'cash'))}</span>`;
       const itemsTxt = (r.items || []).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
       logRows += `<tr>
@@ -2914,6 +2915,9 @@ ${origItems}
       }
     }
 
+    // 🧾 V20.5: باقى الفاتورة الأصلية ساعتها (للإيصال بس — الرقم الحى فى InvoiceBook.remaining)
+    if (cust && record.invoiceId) record.invoiceLeft = InvoiceBook.remaining(record.invoiceId);
+
     Core.log(`${o.source === 'tablet' ? '📲 ' : ''}مرتجع`, `#${retId} — ${custName}: ${record.productName} بقيمة ${UI.cur(total)} (${mode === 'debt' ? 'خصم من الحساب' : 'رد ' + (refundMethod === 'external' ? 'خارجى' : PayMethods.shortName(refundMethod))})${o.by ? ' — ' + o.by : ''}`);
     if (typeof SalesModule._testFailAfter === 'function') SalesModule._testFailAfter();   // 🧪 للاختبار بس
     if (Core.flush() === false) throw new Error('البرنامج مش قادر يحفظ — المساحة امتلت');
@@ -2961,7 +2965,7 @@ ${origItems}
       </table>
       <div style="background:#f9fafb;padding:12px;border-radius:8px;margin-bottom:16px;">
         <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:16px;font-weight:900;color:#dc2626;"><span>إجمالي المرتجع:</span><strong>${UI.cur(r.amount)}</strong></div>
-        <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px;"><span>الطريقة:</span><strong>${r.mode === 'debt' ? 'خصم من حساب العميل' : 'استرداد — ' + (r.refundMethod === 'external' ? '🤝 دفع خارجى' : PayMethods.label(r.refundMethod || 'cash'))}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px;"><span>الطريقة:</span><strong>${r.mode === 'debt' ? 'خصم من حساب العميل' : r.mode === 'exchange' ? 'تبديل ببضاعة تانية' : 'استرداد — ' + (r.refundMethod === 'external' ? '🤝 دفع خارجى' : PayMethods.label(r.refundMethod || 'cash'))}</strong></div>
       </div>
       <button id="ret_rcpt_print" class="btn btn-primary w-full mb-2">🖨️ طباعة</button>
       <button id="ret_rcpt_wa" class="btn w-full mb-2" style="background:#25D366;color:white;border:none;font-weight:800;">📲 إرسال واتساب</button>
@@ -2969,16 +2973,8 @@ ${origItems}
     </div>`;
     document.body.appendChild(modal);
     document.getElementById('ret_rcpt_print').onclick = () => window.print();
-    document.getElementById('ret_rcpt_wa').onclick = () => {
-      const itemsTxt = (r.items || []).map(it => `• ${it.name} ×${UI.qty(it.qty)} = ${UI.cur(it.qty * it.sellPrice)}`).join('\n');
-      const msg = `↩️ إيصال مرتجع #${r.id}\n${S.settings.showroomName}\n\n${itemsTxt}\n\nإجمالي المرتجع: ${UI.cur(r.amount)}\nالطريقة: ${r.mode === 'debt' ? 'خصم من الحساب' : 'استرداد ' + (r.refundMethod === 'external' ? 'خارجى' : PayMethods.shortName(r.refundMethod || 'cash'))}\n\nشكراً لتعاملكم 💛`;
-      let phone = '';
-      const c = S.customers.find(x => x.id === r.customerId);
-      if (c && c.phone) phone = c.phone;
-      const go = (ph) => { document.getElementById('retReceiptModal')?.remove(); UI.whatsappPreview(ph.trim(), msg, r.customerName || 'عميل'); };
-      if (phone) return go(phone);
-      UI.ask({ title: '📞 رقم واتساب العميل', placeholder: '01012345678', type: 'tel' }).then(ph => { if (ph) go(ph); });
-    };
+    // 📲 V20.5: نفس القالب اللى فى الإعدادات (كان كلام ثابت هنا) — والرقم لو مش متسجّل بيتكتب فى المعاينة
+    document.getElementById('ret_rcpt_wa').onclick = () => { modal.remove(); SalesModule.waReturn(r.id); };
   },
 
   retSearchLog: () => {
@@ -2991,7 +2987,7 @@ ${origItems}
     const tbody = document.getElementById('ret_log_tbody');
     if (!tbody) return;
     tbody.innerHTML = list.slice(0, 50).map(r => {
-      const modeBadge = r.mode === 'debt' ? '<span class="badge" style="background:#dbeafe;color:#1e40af;font-size:10px;">💵 خصم</span>' : '<span class="badge" style="background:#fef3c7;color:#92400e;font-size:10px;">💰 نقدي</span>';
+      const modeBadge = r.mode === 'debt' ? '<span class="badge" style="background:#dbeafe;color:#1e40af;font-size:10px;">💵 خصم</span>' : r.mode === 'exchange' ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;font-size:10px;">🔄 تبديل</span>' : '<span class="badge" style="background:#fef3c7;color:#92400e;font-size:10px;">💰 نقدي</span>';
       const itemsTxt = (r.items || []).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
       return `<tr><td><strong>#${r.id}</strong></td><td style="font-size:11px;">${itemsTxt}</td><td>${UI.esc(r.customerName) || 'نقدي'}</td><td class="text-red-600 font-bold">${UI.cur(r.amount)}</td><td>${modeBadge}</td><td>${r.invoiceId ? `فاتورة #${r.invoiceId}` : 'حر'}</td><td style="font-size:10px;">${UI.dateTime(r.date)}</td><td class="hide-print"><button class="btn btn-secondary btn-sm" onclick="SalesModule.retReceipt(${r.id})" title="إيصال">🧾</button>
         <button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;" onclick="SalesModule.waReturn(${r.id})" title="إرسال واتساب">📲</button></td></tr>`;

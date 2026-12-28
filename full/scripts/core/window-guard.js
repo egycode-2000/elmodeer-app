@@ -12,9 +12,9 @@
 
 const WindowGuard = {
   /* النوافذ اللى ينفع تتقفل بالضغط برّه أو بـ Esc */
-  CLOSABLE: '.modal-overlay, .ac-ov, .em-ov, .wn-ov, #itemFormModal, #purchaseModal, #scModal, #secretPanel',
+  CLOSABLE: '.modal-overlay, .ac-ov, .em-ov, .wn-ov, .hlp-ov, #itemFormModal, #purchaseModal, #scModal, #secretPanel',
   /* أى نافذة فوق الصفحة (للسكرول): اللى فوق + الإجبارية */
-  ALL: '.modal-overlay, .ac-ov, .em-ov, .wn-ov, #itemFormModal, #purchaseModal, #scModal, #secretPanel, .txl-dim, ' +
+  ALL: '.modal-overlay, .ac-ov, .em-ov, .wn-ov, .hlp-ov, #itemFormModal, #purchaseModal, #scModal, #secretPanel, .txl-dim, ' +
     '#setupWizard, #authGateModal, #pinChangeModal, #pinRecModal, #ownerPhoneModal, #cloudReplace, #cloudProg, #cloudLock',
   /* أجزاء ثابتة بتتحرك لوحدها */
   REGIONS: '.sidebar, #posFull, .txl-drawer, #calcPanel, #dueAskPanel, #waDrawer, .ss-dd',

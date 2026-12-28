@@ -13,7 +13,8 @@ const Shortcuts = {
     { k: 'newSale',   label: '🛒 بيع جديد',      def: 'F2',     fn: () => DashboardModule.goNewSale() },
     { k: 'search',    label: '🔍 شريط البحث',    def: 'F3',     fn: () => GlobalSearch.focus() },
     { k: 'customers', label: '👥 العملاء',       def: 'Ctrl+K', fn: () => DashboardModule.nav('crm') },
-    { k: 'purchase',  label: '📦 شراء بضاعة',    def: 'F4',     fn: () => PurchaseModule.open() }
+    { k: 'purchase',  label: '📦 شراء بضاعة',    def: 'F4',     fn: () => PurchaseModule.open() },
+    { k: 'explain',   label: '❓ اشرحلى أى زرار', def: 'F1',     fn: () => Help.toggleAsk() }   // 💡 V20.5
   ],
 
   map: () => {

@@ -17,7 +17,8 @@ const App = {
     employees: '__admin__',       // 👥 V20.3
     reports: 'viewReports',
     audit: '__admin__',
-    settings: '__admin__'
+    settings: '__admin__',
+    help: null                    // 📚 V20.5: للكل (كل واحد بيشوف مواضيع شغله)
   },
 
   applyNavPermissions: () => {
@@ -30,6 +31,7 @@ const App = {
       else if (need) allowed = Auth.hasPerm(need);
       el.classList.toggle('hidden-perm', !allowed);
     });
+    if (typeof Help !== 'undefined') Help.applyNav();   // 📚 V20.5
   },
 
   /* 🪟 V20.1: لما تنتقل لصفحة تانية، أى نافذة صغيرة مفتوحة تتقفل
@@ -65,7 +67,8 @@ const App = {
       settings: SettingsModule, audit: AuditModule,
       ai: typeof AIUIModule !== 'undefined' ? AIUIModule : null,
       person: typeof PersonPage !== 'undefined' ? PersonPage : null,   // 👤 V16: صفحة العميل والمورد
-      txlog: typeof TxLog !== 'undefined' ? TxLog : null               // 📒 V20.3: سجل الحركات
+      txlog: typeof TxLog !== 'undefined' ? TxLog : null,              // 📒 V20.3: سجل الحركات
+      help: typeof HelpPage !== 'undefined' ? HelpPage : null          // 📚 V20.5: حاجات محتاج تعرفها
     };
     // 📲 V16: سبت صفحة العميل ← مربع واتساب يستخبى (إلا لو الدرج الجانبى مفتوح)
     if (pId !== 'person' && typeof WaWeb !== 'undefined' && !document.getElementById('waDrawer')) WaWeb.detach();

@@ -283,23 +283,8 @@ const Exchange = {
     }
   },
 
-  /* 📲 إيصال التبديل المفسّر */
-  text: (x) => {
-    const E = Explain, S = Core.get();
-    const line = (i, n) => `${E.NUMS[n] || '•'} ${i.name} — ${E.qty(i.qty)} ${i.unit} × ${E.money(i.sellPrice)} = *${E.money(i.qty * i.sellPrice)}*`;
-    const lines = [`🔄 *إيصال تبديل رقم ${x.id}*`, `🏛️ *${S.settings.showroomName || ''}*`, `👤 العميل: *${x.customerName}*`, `📅 ${E.dateTime(x.date)}`, E.SEP,
-      '↩️ *اللى رجّعته:*', ...x.back.map(line), `   قيمته: *${E.money(x.returned)}*`, '',
-      '🛍️ *اللى خدته بداله:*', ...x.out.map(line), `   قيمته: *${E.money(x.taken)}*`, E.SEP];
-    if (x.diff > 0.01) lines.push(x.cashIn ? `💵 دفعت الفرق: *${E.money(x.cashIn)}* ${x.method ? '(' + PayMethods.shortName(x.method) + ')' : ''}` : `📒 الفرق اتضاف على حسابك: *${E.money(x.diff)}*`);
-    else if (x.diff < -0.01) lines.push(x.refund ? `💵 رجّعنالك الفرق: *${E.money(x.refund)}*` : `📒 الفرق اتحط لك فى حسابك: *${E.money(-x.diff)}*`);
-    else lines.push('✔️ تبديل رأس برأس — مفيش فرق');
-    if (x.customerId) {
-      const b = ContactLedger.calculateBalance(x.customerId);
-      lines.push('', b > 0.01 ? `📌 إجمالى المستحق عليك: *${E.money(b)}*` : b < -0.01 ? `🟢 لك عندنا: *${E.money(-b)}*` : '✔️ حسابك خالص');
-    }
-    lines.push('', 'نورتنا 💛');
-    return lines.join('\n');
-  }
+  /* 📲 إيصال التبديل المفسّر — الكلام من الإعدادات (exchange-template.js) */
+  text: (x) => ExchangeTemplate.render(x)
 };
 
 if (typeof window !== 'undefined') window.Exchange = Exchange;

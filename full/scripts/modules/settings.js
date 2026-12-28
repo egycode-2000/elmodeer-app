@@ -71,6 +71,8 @@ const SettingsModule = {
           <label class="toggle-switch"><input type="checkbox" id="set_keepPlace" ${PageMemory.enabled() ? 'checked' : ''} onchange="PageMemory.setEnabled(this.checked);UI.toast('✅ اتحفظ','success')"><span class="slider"></span></label></div>
       </div>
 
+      ${typeof HelpPage !== 'undefined' ? HelpPage.settingsCard() : ''}
+
       <div class="card">
         <h3 class="card-title">🔢 لغة كتابة الأرقام</h3>
         <p class="text-sm text-gray-500 mb-3">كل مكان ليه اختياره لوحده.</p>
@@ -192,31 +194,7 @@ const SettingsModule = {
         </div>
       </div>
 
-      <div class="card" style="border:2px solid #f59e0b;">
-        <h3 class="card-title" style="color:#b45309;border-bottom-color:#f59e0b;">↩️ شكل إيصال المرتجع</h3>
-        <p class="text-sm text-gray-500 mb-3">بنفس ترتيب فاتورة البيع عشان العميل يحس إنه نفس المستند من نفس المكان.</p>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label class="form-label">القالب</label>
-            ${(typeof MsgVars !== 'undefined') ? MsgVars.chipsHTML('set_ret_tpl', ReturnTemplate.VARS) : ''}
-            <textarea id="set_ret_tpl" class="form-input" rows="14" spellcheck="false"
-              style="font-family:monospace;font-size:12px;line-height:1.8;"
-              oninput="SettingsModule.previewReturn()">${UI.esc(ReturnTemplate.get())}</textarea>
-            <div class="flex gap-2 mt-2">
-              <button class="btn btn-primary btn-sm" onclick="SettingsModule.saveReturnTpl()">💾 حفظ</button>
-              <button class="btn btn-secondary btn-sm" onclick="SettingsModule.resetReturnTpl()">↩️ الافتراضي</button>
-            </div>
-          </div>
-          <div>
-            <label class="form-label">المعاينة</label>
-            <div style="background:#EFEAE2;border-radius:10px;padding:14px;min-height:300px;">
-              <div style="background:#D9FDD3;border-radius:8px 8px 2px 8px;padding:11px 13px;box-shadow:0 1px 1px rgba(0,0,0,.1);">
-                <pre id="set_ret_preview" style="margin:0;font-family:inherit;font-size:12.5px;line-height:1.75;white-space:pre-wrap;color:#111B21;">${UI.esc(ReturnTemplate.preview())}</pre>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      ${SettingsModule._returnCard()}
 
       ${typeof InvoiceSend !== 'undefined' ? InvoiceSend.settingsHTML() : ''}
       <div class="card" style="border:2px solid #25D366;">
@@ -450,7 +428,8 @@ const SettingsModule = {
         ${(typeof WaEvents !== 'undefined') ? (WaEvents.ensureTemplates(), '') : ''}
         <!-- 🗂️ V10: القوالب كروت حسب النوع -->
         ${SettingsModule._tplGroup('💬 البداية والختام', 'بيتحطوا فى أول وآخر كل رسالة', SettingsModule._renderWrapPart('intro', '👋 رسالة البداية — بتتحط فى أول كل رسالة (تحت الترويسة)') + SettingsModule._renderWrapPart('outro', '🤝 رسالة الختام — بتتحط فى آخر كل رسالة (قبل التوقيع)'))}
-        ${SettingsModule._tplGroup('🧾 الفواتير والترحيب', 'اللى بيوصل للعميل وقت البيع وأول ما يتسجّل', SettingsModule._renderTemplate('salesInvoiceReceipt', '🧾 فاتورة بيع للعميل') + SettingsModule._renderTemplate('welcome', '👋 ترحيب بعميل جديد'))}
+        ${SettingsModule._tplGroup('🧾 الفواتير والترحيب', 'اللى بيوصل للعميل وقت البيع وأول ما يتسجّل', SettingsModule._renderTemplate('salesInvoiceReceipt', '🧾 فاتورة بيع للعميل') + SettingsModule._renderTemplate('welcome', '👋 ترحيب بعميل جديد')
+          + `<div class="perm-row"><div class="perm-info"><span class="perm-name">↩️ رسالة المرتجع والتبديل</span><span class="perm-desc">ليها كارت لوحدها بمعاينة لكل حالة</span></div><button class="btn btn-secondary btn-sm" onclick="SettingsModule.openReturnMsg()">✏️ افتحها</button></div>`)}
         ${SettingsModule._tplGroup('💰 الديون والكشوف', 'تذكير العميل بحسابه وكشف الحساب', SettingsModule._renderTemplate('customerDebtReminder', '💰 تذكير دين عميل') + SettingsModule._renderTemplate('customerStatement', '📋 كشف حساب عميل'))}
         ${SettingsModule._tplGroup('⏳ مواعيد الآجل', 'قبل الميعاد بيوم • يوم الميعاد • بعد التأخير', SettingsModule._renderTemplate('dueSoon', '⏰ تذكير قبل ميعاد الآجل بيوم') + SettingsModule._renderTemplate('dueToday', '🔔 تذكير يوم ميعاد الآجل') + SettingsModule._renderTemplate('dueLate', '⏳ تذكير بعد التأخير'))}
         ${SettingsModule._tplGroup('📌 الحجز', 'تأكيد الحجز • مستنى البضاعة • البضاعة وصلت', SettingsModule._renderTemplate('layawayCreated', '📌 تأكيد حجز بعربون') + SettingsModule._renderTemplate('layawayWaiting', '⏳ حجز صنف مش موجود') + SettingsModule._renderTemplate('layawayArrived', '📦 الصنف المحجوز وصل'))}
@@ -517,6 +496,7 @@ const SettingsModule = {
     [/اختصارات/, 'Ctrl+D للوحة التحكم و F2 للبيع… غيّرهم براحتك', 'عام'],
     [/حجم العرض/, 'كبّر أو صغّر الخطوط والزراير', 'عام'],
     [/النوافذ والتنقّل/, 'القفل بالضغط برّه • الرجوع لنفس المكان', 'عام'],
+    [/الشرح والمساعدة/, 'شرح الزراير بمثال • صفحة «حاجات محتاج تعرفها»', 'عام'],
     [/لغة كتابة الأرقام/, 'أرقام عربى ١٢٣ ولا إنجليزى 123', 'عام'],
     [/الكميات الكسرية/, 'تبيع نص وربع؟', 'المخزن'],
     [/الموظفين والصلاحيات/, 'مين يدخل البرنامج ويقدر يعمل إيه', 'الناس'],
@@ -531,7 +511,7 @@ const SettingsModule = {
     [/الرسايل مع كل تعامل/, 'إمتى البرنامج يبعت واتساب لوحده (تلقائى ولا يسألك)', 'الرسايل'],
     [/قوالب رسائل/, 'نص كل رسالة واتساب — مقسّمة حسب النوع', 'الرسايل'],
     [/شكل الفاتورة/, 'شكل الفاتورة اللى بتوصل للعميل', 'الطباعة'],
-    [/إيصال المرتجع/, 'شكل إيصال المرتجع', 'الطباعة'],
+    [/رسالة المرتجع/, 'الكلام اللى بيوصل للعميل لما يرجّع أو يبدّل حاجة', 'الرسايل'],
     [/النسخ الاحتياطي/, 'احفظ نسخة من بياناتك ورجّعها', 'الأمان'],
     [/الموبايل والتطبيق/, 'تابع المعرض من موبايلك — الربط بالسيرفر والأجهزة', 'عام'],
     [/فحص النسخة/, 'نسختك وحالة البرنامج', 'الأمان'],
@@ -708,24 +688,84 @@ const SettingsModule = {
     UI.toast('اتحفظ', 'success');
   },
 
-  /* ↩️ قالب إيصال المرتجع */
+  /* ============================================================
+     ↩️ V20.5: رسالة المرتجع والتبديل — كارت واحد، والمعاينة على كل حالة
+     «تبديل» ليها قالبها لوحدها. اللى اتكتب ومااتحفظش بيفضل وانت بتقلّب.
+     ============================================================ */
+  _retKind: 'debt',
+  _retDraft: {},
+  _retTpl: () => SettingsModule._retKind === 'exchange' ? ExchangeTemplate : ReturnTemplate,
+  _retKey: () => SettingsModule._retKind === 'exchange' ? 'exchange' : 'return',
+  _returnCard: () => {
+    const T = SettingsModule._retTpl(), key = SettingsModule._retKey(), kind = SettingsModule._retKind;
+    const text = SettingsModule._retDraft[key] != null ? SettingsModule._retDraft[key] : T.get();
+    const kinds = Object.entries(ReturnTemplate.SAMPLES).map(([k, x]) => [k, x.label]).concat([['exchange', 'تبديل']]);
+    return `<div class="card" id="returnMsgCard" style="border:2px solid #f59e0b;">
+        <h3 class="card-title" style="color:#b45309;border-bottom-color:#f59e0b;">↩️ شكل رسالة المرتجع والتبديل</h3>
+        <p class="text-sm text-gray-500 mb-3">ده الكلام اللى بيوصل للعميل من أى زرار واتساب للمرتجع فى البرنامج. رسالة التبديل ليها كلامها: دوس «تبديل» فوق المعاينة.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="form-label">${key === 'exchange' ? '🔄 كلام رسالة التبديل' : '↩️ كلام رسالة المرتجع'}</label>
+            ${MsgVars.groupsHTML('set_ret_tpl', T.GROUPS)}
+            <textarea id="set_ret_tpl" class="form-input" rows="16" spellcheck="false"
+              style="font-family:monospace;font-size:12px;line-height:1.8;" oninput="SettingsModule.previewReturn()">${UI.esc(text)}</textarea>
+            <div id="set_ret_warn">${SettingsModule._retWarn(text)}</div>
+            <div class="flex gap-2 mt-2">
+              <button class="btn btn-primary btn-sm" onclick="SettingsModule.saveReturnTpl()">💾 حفظ</button>
+              <button class="btn btn-secondary btn-sm" onclick="SettingsModule.resetReturnTpl()">↩️ الافتراضي</button>
+            </div>
+          </div>
+          <div>
+            <label class="form-label">المعاينة</label>
+            <div class="flex gap-2" style="flex-wrap:wrap;margin-bottom:8px;">${kinds.map(([k, l]) => `<button type="button" onclick="SettingsModule.setReturnKind('${k}')"
+              style="border:1.5px solid ${k === kind ? '#128C7E' : 'var(--border)'};background:${k === kind ? '#128C7E' : 'var(--bg-surface)'};color:${k === kind ? '#fff' : 'inherit'};border-radius:18px;padding:6px 14px;font-weight:800;font-size:12.5px;font-family:inherit;cursor:pointer;">${l}</button>`).join('')}</div>
+            <div style="background:#EFEAE2;border-radius:10px;padding:14px;min-height:300px;">
+              <div style="background:#D9FDD3;border-radius:8px 8px 2px 8px;padding:11px 13px;box-shadow:0 1px 1px rgba(0,0,0,.1);">
+                <div id="set_ret_preview" style="font-size:12.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word;color:#111B21;">${MsgVars.toHTML(T.preview(text, kind))}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  },
+  _retWarn: (text) => MsgVars.check(text, SettingsModule._retTpl().VARS).map(x => {
+    const L = (k) => `<span style="direction:ltr;display:inline-block;">{${k}}</span>`;
+    return `<div style="background:${x.bad ? '#fef2f2' : '#fffbeb'};border:1.5px solid ${x.bad ? '#fca5a5' : '#fcd34d'};color:${x.bad ? '#b91c1c' : '#92400e'};border-radius:10px;padding:8px 12px;font-size:12.5px;font-weight:800;margin-top:6px;">⚠️ الخانة ${L(x.key)} ${x.bad ? 'مكتوبة غلط.' : 'بتاعة رسالة تانية، وهتطلع فاضية هنا.'}
+      ${x.hint ? `قصدك ${L(x.hint)}؟ <button type="button" onclick="SettingsModule.fixReturnVar('${x.key}','${x.hint}')" style="background:none;border:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:0 4px;">صلّحها</button>` : ''}</div>`;
+  }).join(''),
+  _redrawReturn: () => { const c = document.getElementById('returnMsgCard'); if (!c) return; const sk = c.dataset.sk, d = c.style.display; c.outerHTML = SettingsModule._returnCard(); const n = document.getElementById('returnMsgCard'); if (sk) n.dataset.sk = sk; n.style.display = d; },
+  setReturnKind: (k) => { SettingsModule._retKind = k; SettingsModule._redrawReturn(); },
   previewReturn: () => {
-    const tpl = document.getElementById('set_ret_tpl')?.value || '';
-    const box = document.getElementById('set_ret_preview');
-    if (box) box.textContent = ReturnTemplate.preview(tpl);
+    const el = document.getElementById('set_ret_tpl'), box = document.getElementById('set_ret_preview'); if (!el || !box) return;
+    const T = SettingsModule._retTpl(), key = SettingsModule._retKey();
+    if (el.value === T.get()) delete SettingsModule._retDraft[key]; else SettingsModule._retDraft[key] = el.value;
+    box.innerHTML = MsgVars.toHTML(T.preview(el.value, SettingsModule._retKind));
+    const w = document.getElementById('set_ret_warn'); if (w) w.innerHTML = SettingsModule._retWarn(el.value);
+  },
+  fixReturnVar: (bad, good) => {
+    const el = document.getElementById('set_ret_tpl'); if (!el) return;
+    el.value = el.value.replace(new RegExp('\\{\\{?\\s*' + bad + '\\s*\\}?\\}', 'g'), '{' + good + '}');
+    SettingsModule.previewReturn();
   },
   saveReturnTpl: () => {
     const tpl = document.getElementById('set_ret_tpl')?.value || '';
     if (!tpl.trim()) return UI.toast('القالب فاضي', 'error');
-    ReturnTemplate.set(tpl);
+    const T = SettingsModule._retTpl();
+    const bad = MsgVars.check(tpl, T.VARS).filter(x => x.bad);
+    if (bad.length) return UI.toast(`⚠️ مااتحفظش: الخانة {${bad[0].key}} مكتوبة غلط، صلّحها الأول`, 'error');
+    T.set(tpl);
+    delete SettingsModule._retDraft[SettingsModule._retKey()];
+    Core.log('قوالب الرسائل', SettingsModule._retKey() === 'exchange' ? 'رسالة التبديل' : 'رسالة المرتجع');
     UI.toast('✅ اتحفظ', 'success');
   },
   resetReturnTpl: () => {
-    if (!UI.confirm('ترجّع القالب الافتراضي؟')) return;
-    ReturnTemplate.reset();
+    if (!UI.confirm('ترجّع القالب الافتراضي؟ تعديلاتك هتضيع.')) return;
+    SettingsModule._retTpl().reset();
+    delete SettingsModule._retDraft[SettingsModule._retKey()];
     UI.toast('رجع الافتراضي', 'success');
-    SettingsModule.render();
+    SettingsModule._redrawReturn();
   },
+  openReturnMsg: (kind) => { if (kind) SettingsModule._retKind = kind; App.renderPage('settings'); SettingsModule.openCard('شكل رسالة المرتجع والتبديل'); },
 
   previewInvoice: () => {
     const tpl = document.getElementById('set_inv_tpl')?.value || '';
@@ -934,14 +974,14 @@ const SettingsModule = {
     d.id = 'feeModal'; d.className = 'modal-overlay'; d.style.zIndex = '9990';
     d.innerHTML = `<div class="login-card" style="max-width:480px;text-align:right;">
       <h3 style="font-weight:900;font-size:18px;margin-bottom:6px;">💸 رسوم ${UI.esc(m.icon || '')} ${UI.esc(m.name)}</h3>
-      <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.8;margin-bottom:10px;">مثال: العميل حوّل 1000 على فودافون كاش ورسوم السحب 1% ← وانت بتسحب بيوصلك 990.<br>اكتب الرسوم هنا والبرنامج هيحسبها لوحده.</div>
+      <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.8;margin-bottom:10px;">مثال: العميل حوّل 1000 على فودافون كاش ورسوم السحب 1% ← وانت بتسحب بيوصلك 990.<br>اكتب الرسوم هنا والبرنامج يقولك هى كام وقت البيع.</div>
       <div class="grid grid-cols-3 gap-2">
         <div><label class="form-label">النسبة %</label><input id="fee_pct" type="number" min="0" step="any" class="form-input" value="${UI.esc(f.pct)}"></div>
         <div><label class="form-label">أقل رسوم</label><input id="fee_min" type="number" min="0" step="any" class="form-input" value="${UI.esc(f.min)}"></div>
         <div><label class="form-label">أقصى رسوم</label><input id="fee_max" type="number" min="0" step="any" class="form-input" value="${UI.esc(f.max)}" placeholder="مفيش"></div>
       </div>
       <label class="form-label mt-3">مين بيدفعها؟</label>
-      <label style="display:block;padding:8px;border:1.5px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer;"><input type="radio" name="fee_payer" value="shop" ${f.payer !== 'customer' ? 'checked' : ''}> <b>🏪 المعرض</b> — بتتسجّل مصروف "رسوم تحويل وسحب" وانت بتسحب</label>
+      <label style="display:block;padding:8px;border:1.5px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer;"><input type="radio" name="fee_payer" value="shop" ${f.payer !== 'customer' ? 'checked' : ''}> <b>🏪 المعرض</b> — وقت البيع يفكّرك هيتخصم منك كام. ولما تسحب فعلاً اكتب اللى اتخصم فى خانة «العمولة» فى «المصروفات والخزنة»، وساعتها يتسجّل مصروف</label>
       <label style="display:block;padding:8px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;"><input type="radio" name="fee_payer" value="customer" ${f.payer === 'customer' ? 'checked' : ''}> <b>👤 العميل</b> — وقت البيع البرنامج يقولك "خليه يحوّل كذا" ويضيف الرسوم على الفاتورة</label>
       ${PayMethods.FEE_HINTS[id] ? `<div style="font-size:11.5px;color:#92400e;margin-top:8px;">💡 الأرقام دى تقريبية من المعروف فى السوق — راجعها مع الشركة لأنها بتتغيّر.</div>` : ''}
       <div style="display:flex;gap:8px;margin-top:12px;">

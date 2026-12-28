@@ -341,6 +341,24 @@ const ContactLedger = {
   },
 
   /* ============================================================
+     📌 V20.5: around — رصيد الشخص قبل حركة معيّنة وبعدها (من الكشف نفسه)
+     الإيصال ورقة بتوصف لحظة: لو اتبعت تانى بعد شهر لازم يقول نفس الرقم.
+     match(e): الحركات بتاعة العملية • date: لو العملية مالهاش سطر فى الكشف
+     (زى مرتجع برد فلوس) ← رصيده لحد ساعتها، وقبل = بعد.
+     ============================================================ */
+  around: (contactId, match, date) => {
+    const rows = ContactLedger.getStatement(contactId);
+    const at = (i) => i < 0 ? 0 : rows[i].runningBalance;
+    let first = -1, last = -1;
+    rows.forEach((e, i) => { if (match(e)) { if (first < 0) first = i; last = i; } });
+    if (first >= 0) return { before: at(first - 1), after: at(last), found: true };
+    const T = new Date(date).getTime();
+    let k = -1;
+    rows.forEach((e, i) => { if (!(new Date(e.date).getTime() > T)) k = i; });
+    return { before: at(k), after: at(k), found: false };
+  },
+
+  /* ============================================================
      🎭 interpretBalance — تفسير الرصيد بمسميات واضحة
      ============================================================ */
   interpretBalance: (balance) => {
