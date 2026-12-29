@@ -10,8 +10,8 @@ const InvoiceScreen = {
     const bal = inv.customerId ? Balances.of(inv.customerId) : null;
     const P = ProfitLedger.invoiceProfit(raw);
     const pays = (inv.payments || []).filter(p => p.amount > 0);
-    const lines = (inv.items || []).map(l => `
-      <div class="row"><div class="t"><b>${F.esc(l.name)}</b><small>${F.qty(l.qty)} ${F.esc(l.unit || 'قطعة')} × ${F.n(l.sellPrice)}</small></div>
+    const lines = Bundles.view(inv.items).map(l => `
+      <div class="row"><div class="t"><b>${F.esc(l.name)}</b>${l.note ? `<small>${F.esc(l.note)}</small>` : ''}<small>${F.qty(l.qty)} ${F.esc(l.unit || 'قطعة')} × ${F.n(l.sellPrice)}</small></div>
       <div class="amt">${F.n((parseFloat(l.qty) || 0) * (parseFloat(l.sellPrice) || 0))}</div></div>`).join('');
     return `
       ${View.top(`🧾 فاتورة #${F.esc(inv.id)}${inv.edited ? ' <span style="font-size:12px;background:#ffffff33;border-radius:8px;padding:1px 8px">✏️ معدّلة</span>' : ''}`,

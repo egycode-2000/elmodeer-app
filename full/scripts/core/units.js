@@ -145,14 +145,16 @@ const Units = {
     do {
       const body = '20' + String(S.nextIds.barcode++).padStart(10, '0');
       code = body + Units.ean13Check(body);
-    } while (Units.byBarcode(code));
+    } while (Units.byBarcode(code) || Units._onBundle(code));
     return code;
   },
 
   barcodeTaken: (code, exceptItemId) => {
     const hit = Units.byBarcode(code);
-    return !!(hit && hit.item.id !== exceptItemId);
-  }
+    return !!(hit && hit.item.id !== exceptItemId) || Units._onBundle(code);
+  },
+  /* 🎁 V20.6: الباركود على باكج؟ */
+  _onBundle: (code) => (Core.get().bundles || []).some(b => b.barcode && b.barcode === String(code))
 };
 
 if (typeof window !== 'undefined') window.Units = Units;

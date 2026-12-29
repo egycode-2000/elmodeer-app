@@ -134,7 +134,7 @@ const InvEditUI = {
     const p2 = (x) => String(x).padStart(2, '0');
     const dt = (d) => { d = new Date(d); return `${p2(d.getDate())}-${p2(d.getMonth() + 1)} • ${p2(d.getHours() % 12 || 12)}:${p2(d.getMinutes())} ${d.getHours() < 12 ? 'ص' : 'م'}`; };
     box.innerHTML = list.map(v0 => {
-      const cur = InvoiceBook.current(v0), items = cur.items, open = st.open === v0.id;
+      const cur = InvoiceBook.current(v0), items = Bundles.view(cur.items), open = st.open === v0.id;
       const tags = [
         InvoiceBook.wasSent(v0.id) ? '<span class="em-tag">📲 اتبعتت للعميل</span>' : '',
         ret.has(v0.id) ? '<span class="em-tag">↩️ فيها مرتجع</span>' : '',
@@ -149,7 +149,7 @@ const InvEditUI = {
         <div class="em-nums"><div class="em-n"><small>الإجمالى</small><b>${UI.cur(cur.total)}</b></div><div class="em-n"><small>المدفوع</small><b>${UI.cur(cur.paid)}</b></div><div class="em-n"><small>الباقى</small><b>${UI.cur(cur.remaining)}</b></div></div>
         <button class="em-btn" data-edit="${v0.id}">✏️ تعديل</button></div>
         ${open ? `<div class="em-det"><table><thead><tr><th>#</th><th class="r">الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالى</th></tr></thead><tbody>
-          ${items.map((i, n) => `<tr><td>${n + 1}</td><td class="r">${UI.esc(i.name)}</td><td>${UI.qty(i.qty)} ${UI.esc(i.unit || '')}</td><td>${UI.cur(i.sellPrice)}</td><td><b>${UI.cur(i.qty * i.sellPrice)}</b></td></tr>`).join('')}
+          ${items.map((i, n) => `<tr><td>${n + 1}</td><td class="r">${UI.esc(i.name)}${Bundles.subHTML(i)}</td><td>${UI.qty(i.qty)} ${UI.esc(i.unit || '')}</td><td>${UI.cur(i.sellPrice)}</td><td><b>${UI.cur(i.qty * i.sellPrice)}</b></td></tr>`).join('')}
           </tbody></table><div class="em-sub" style="margin-top:5px">البائع: ${UI.esc(v0.by || '—')} • الدفع: ${UI.esc((v0.payments && v0.payments.length) ? PayMethods.describePayments(v0.payments) : 'آجل')}</div></div>` : ''}`;
     }).join('') || `<div class="em-empty">${st.q ? 'مفيش فاتورة بالبحث ده' : 'مفيش فواتير فى الفترة دى — جرّب "الكل"'}</div>`;
     const c = document.getElementById('ie_count');
@@ -186,15 +186,19 @@ const InvEditUI = {
       <div class="em-body">
         <div class="em-sub">الرسالة اللى هتتبعت:</div>
         <div class="em-wa">${UI.esc(text)}</div>
-        <div style="display:flex;gap:8px"><button class="em-btn em-go" id="ie_send">📲 ابعت التصحيح</button><button class="em-btn em-ghost" id="ie_nosend" data-esc>لأ، مش دلوقتى</button></div>
+        <div style="display:flex;gap:8px"><div id="ie_send" style="flex:1;">${SendKit.btns({ fn: 'InvEditUI.sendFix', args: rec.id, doc: 'invoice', cid: cust.id, label: '' })}</div><button class="em-btn em-ghost" id="ie_nosend" data-esc>لأ، مش دلوقتى</button></div>
         <div class="em-sub">✔️ الكشف اتظبط لوحده • التعديل متسجّل فى سجل النشاط (مين • إمتى • كان إيه وبقى إيه • السبب)</div>
       </div></div>`;
     document.body.appendChild(ov);
     document.getElementById('ie_nosend').onclick = () => ov.remove();
-    document.getElementById('ie_send').onclick = () => {
-      ov.remove();
-      UI.waSend(cust.phone, text, { label: `تصحيح فاتورة #${rec.invoiceId} — ${cust.name}`, refType: 'invoiceEdit', refId: rec.id, name: cust.name, customerId: cust.id });
-    };
+  },
+  /* 📨 V20.6: رسالة التصحيح، أو الفاتورة نفسها بعد التعديل PDF */
+  sendFix: (recId, format) => {
+    document.getElementById('ieSend')?.remove();
+    const rec = InvoiceEdit.byId(recId), cust = rec && (Core.get().customers || []).find(c => c.id === rec.customerId);
+    if (!cust) return;
+    return SendKit.send({ doc: { kind: 'invoice', id: rec.invoiceId }, text: InvoiceEdit.text(rec), phone: cust.phone, name: cust.name, customerId: cust.id, format,
+      label: `تصحيح فاتورة #${rec.invoiceId} — ${cust.name}`, refType: 'invoiceEdit', refId: rec.id });
   },
 
   /* 🩺 فواتير اترجع منها أكتر من اللى اتباع (من قبل التحديث) */

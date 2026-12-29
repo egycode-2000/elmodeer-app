@@ -97,6 +97,11 @@ const ReturnTemplate = {
     return { before: b.before, after: b.after, today: ContactLedger.calculateBalance(c.id) };
   },
 
+  /* 📦 سطور المرتجع بسعر الترجيع (الرسالة والورقة) — المرتجعات القديمة كانت بتتخزن بمفاتيح مختلفة */
+  lines: (r) => ((r.items && r.items.length) ? r.items
+    : (r.productName ? [{ name: r.productName, qty: r.qty || 1, sellPrice: r.amount || 0 }] : []))
+    .map(it => Object.assign({}, it, { sellPrice: parseFloat(it.returnPrice != null ? it.returnPrice : it.sellPrice) || 0 })),
+
   /* الباقى من الفاتورة بعد المرتجع: المتسجّل ساعتها، ولو مرتجع قديم ومفيش حركة بعده فهو الرقم الحالى */
   _invoiceLeft: (r, b) => {
     if (!r.invoiceId) return null;
@@ -117,13 +122,10 @@ const ReturnTemplate = {
     const left = o.invoice ? o.invoice.left : ReturnTemplate._invoiceLeft(r, b);
     const amount = r.amount || 0;
 
-    // المرتجعات القديمة كانت بتتخزن بمفاتيح مختلفة
-    const list = ((r.items && r.items.length) ? r.items
-      : (r.productName ? [{ name: r.productName, qty: r.qty || 1, sellPrice: amount }] : []))
-      .map(it => Object.assign({}, it, { sellPrice: parseFloat(it.returnPrice != null ? it.returnPrice : it.sellPrice) || 0 }));
-    const items = list.map(it => {
+    const list = ReturnTemplate.lines(r);
+    const items = Bundles.view(list).map(it => {
       const q = parseFloat(it.qty) || 0;
-      return `▪️ ${it.name}\n   ${UI.qty(q)} × ${UI.cur(it.sellPrice)} = *${UI.cur(Math.round(q * it.sellPrice * 100) / 100)}*`;
+      return `▪️ ${Bundles.label(it)}\n   ${UI.qty(q)} × ${UI.cur(it.sellPrice)} = *${UI.cur(Math.round(q * it.sellPrice * 100) / 100)}*`;
     }).join('\n');
 
     const way = r.mode === 'debt' ? 'debt' : r.mode === 'exchange' ? 'exchange' : r.refundMethod === 'external' ? 'external' : 'cash';

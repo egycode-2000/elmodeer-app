@@ -15,7 +15,7 @@
     payload: (v) => ({
       v: 1, from: 'tablet',
       custId: SalesModule._retCustId || 0, invoiceId: SalesModule._retInvoiceId || null,
-      items: SalesModule._retCart.map(it => ({ id: it.id, qty: it.qty, returnPrice: it.returnPrice, factor: it.factor || 1, unit: it.unit || '', fromInv: it._fromInv || null })),
+      items: SalesModule._retCart.map(it => ({ ...(it.bundleKey ? { bundleKey: it.bundleKey } : it.ln ? { ln: it.ln } : {}), id: it.id, qty: it.qty, returnPrice: it.returnPrice, factor: it.factor || 1, unit: it.unit || '', fromInv: it._fromInv || null })),
       mode: v.mode, refundMethod: v.method, restock: v.restock, reason: v.reason,
       total: Math.round(SalesModule._retCart.reduce((a, it) => a + it.qty * it.returnPrice, 0) * 100) / 100
     }),
@@ -28,13 +28,11 @@
         : { mode: document.getElementById('ret_mode')?.value || 'cash', method: document.getElementById('ret_method')?.value || 'cash',
             restock: document.getElementById('ret_restock')?.value === '1', reason: (document.getElementById('ret_reason')?.value || '').trim() };
       // نفس فحوص الشاشة (والكمبيوتر بيعيدها وقت التسجيل)
-      const agg = {};
-      for (const it of SalesModule._retCart) {
-        if (!it._fromInv) continue;
-        const k = `${it._fromInv}|${it.id}|${it.factor || 1}`;
-        agg[k] = (agg[k] || 0) + (it.qty || 0);
-        const left = InvoiceBook.returnable(it._fromInv, it.id, it.factor);
-        if (agg[k] > left + 0.0001) { UI.toast(`❌ "${it.name}": الباقى فى الفاتورة #${it._fromInv} ${UI.qty(left)} بس`, 'error'); return false; }
+      const plan = InvoiceBook.returnPlan(SalesModule._retCart);
+      if (!plan.ok) { UI.toast('❌ ' + plan.msg, 'error'); return false; }
+      for (const a of plan.ask) {
+        if (!(await Auth.gate(a.over ? `رد ${UI.cur(a.price)} من "${a.name}" وتمنه ${UI.cur(a.was)} بس` : `سعر ترجيع "${a.name}" ${UI.cur(a.price)} بدل ${UI.cur(a.was)} (سعر الفاتورة)`))) return false;
+        a.r._priceOk = true;
       }
       const p = TabletReturn.payload(v);
       if (v.mode === 'debt' && !(p.custId > 0)) { UI.toast('اختر عميلاً لخصم المرتجع من حسابه', 'error'); return false; }

@@ -80,6 +80,8 @@ const WaEvents = {
     if (typeof Demo !== 'undefined' && Demo.active() && o.background) return 'task';
     const opts = { label: `${(WaEvents.ev(key) || {}).label || ''} — ${o.name || ''}`, name: o.name, customerId: o.customerId,
                    refType: o.refType || key, refId: o.refId || null, ...(o.media ? { media: o.media } : {}) };
+    // 📨 V20.6: ليها ورقة ← رسالة ولا PDF حسب اختيار العميل، وإلا الأساسى من الإعدادات
+    if (o.doc) { opts.doc = SendKit.seal(o.doc, o.customerId || o.personId); opts.format = SendKit.format(o.doc, o.customerId || o.personId); }
 
     const bridge = (typeof UI !== 'undefined' && UI.waBridgeReady) ? UI.waBridgeReady() : false;
     // 🔒 حساب محجوب عن الموظف: الرسالة فيها الرصيد ← مانفتحلوش المعاينة
@@ -124,7 +126,7 @@ const WaEvents = {
         const r = ctx.ret;
         const c = (S.customers || []).find(x => x.id === r.customerId);
         if (!c) return 'skipped';
-        return WaEvents.send(key, { phone: c.phone, text: ReturnTemplate.render(r), name: c.name, customerId: c.id, refType: 'return', refId: r.id });
+        return WaEvents.send(key, { phone: c.phone, text: ReturnTemplate.render(r), name: c.name, customerId: c.id, refType: 'return', refId: r.id, doc: { kind: 'return', id: r.id } });
       }
       if (key === 'welcome' && ctx.customer) {
         const c = ctx.customer;
@@ -134,39 +136,40 @@ const WaEvents = {
         const l = ctx.layaway;
         const c = (S.customers || []).find(x => x.id === l.customerId);
         if (!c) return 'skipped';
-        const E = Explain;
-        return WaEvents.send(key, { phone: c.phone, name: c.name, customerId: c.id, refType: 'layaway', refId: l.id,
-          text: WaEvents.tpl('layawayCreated', { name: c.name, item: l.productName, qty: E.qty(l.qty),
-            price: E.money(l.unitPrice * l.qty), deposit: E.money(l.deposit || 0),
-            remaining: E.money(Math.max(0, l.unitPrice * l.qty - (l.deposit || 0))) }, c) });
+        return WaEvents.send(key, { phone: c.phone, name: c.name, customerId: c.id, refType: 'layaway', refId: l.id, doc: { kind: 'layaway', id: l.id },
+          text: WaEvents.tpl('layawayCreated', Object.assign({ name: c.name }, WaEvents.layawayVars(l)), c) });
       }
       if ((key === 'layawayWaiting' || key === 'layawayArrived') && ctx.layaway) {
         const l = ctx.layaway;
         const c = (S.customers || []).find(x => x.id === l.customerId);
         if (!c) return 'skipped';
-        const E = Explain;
         return WaEvents.send(key, { phone: c.phone, name: c.name, customerId: c.id, refType: 'layaway', refId: l.id, background: !!ctx.background,
-          text: WaEvents.tpl(key, { name: c.name, item: l.productName, qty: E.qty(l.qty), price: E.money(l.unitPrice * l.qty),
-            deposit: E.money(l.deposit || 0), remaining: E.money(Math.max(0, l.unitPrice * l.qty - (l.deposit || 0))) }, c) });
+          ...(key === 'layawayWaiting' ? { doc: { kind: 'layaway', id: l.id } } : {}),   // «الصنف وصل» كلام بس
+          text: WaEvents.tpl(key, Object.assign({ name: c.name }, WaEvents.layawayVars(l)), c) });
       }
       if (key === 'exchangeReceipt' && ctx.exchange) {
         const x = ctx.exchange;
         const c = (S.customers || []).find(y => y.id === x.customerId);
         if (!c) return 'skipped';
-        return WaEvents.send(key, { phone: c.phone, name: c.name, customerId: c.id, refType: 'exchange', refId: x.id, text: Exchange.text(x) });
+        return WaEvents.send(key, { phone: c.phone, name: c.name, customerId: c.id, refType: 'exchange', refId: x.id, text: Exchange.text(x), doc: { kind: 'exchange', id: x.id } });
       }
       if (key === 'purchaseInvoice' && ctx.supply && ctx.supplier) {
-        return WaEvents.send(key, { phone: ctx.supplier.phone, name: ctx.supplier.name, refType: 'supply', refId: ctx.supply.id,
+        return WaEvents.send(key, { phone: ctx.supplier.phone, name: ctx.supplier.name, refType: 'supply', refId: ctx.supply.id, personId: ctx.supplier.id, doc: { kind: 'purchase', id: ctx.supply.id },
           text: WaEvents.purchaseText(ctx.supply, ctx.supplier) });
       }
       if (key === 'supplierPayment' && ctx.supplier) {
-        return WaEvents.send(key, { phone: ctx.supplier.phone, name: ctx.supplier.name, refType: 'supplierPayment',
-          text: WaEvents.tpl('supplierPayment', { name: ctx.supplier.name, amount: Explain.money(ctx.amount || 0),
-            method: ctx.method === 'external' ? 'دفع خارجى' : PayMethods.shortName(ctx.method || 'cash') }) });
+        const method = ctx.method === 'external' ? 'دفع خارجى' : PayMethods.shortName(ctx.method || 'cash');
+        return WaEvents.send(key, { phone: ctx.supplier.phone, name: ctx.supplier.name, refType: 'supplierPayment', personId: ctx.supplier.id,
+          doc: { kind: 'supplierPay', id: ctx.supplier.id, amount: ctx.amount || 0, methodText: method, date: new Date().toISOString(), after: Balances.of(ctx.supplier.id) },
+          text: WaEvents.tpl('supplierPayment', { name: ctx.supplier.name, amount: Explain.money(ctx.amount || 0), method }) });
       }
     } catch (e) { console.warn('[WaEvents]', key, e); }
     return 'skipped';
   },
+
+  /* 📌 أرقام الحجز (الرسالة والورقة PDF) */
+  layawayVars: (l) => ({ item: l.productName, qty: Explain.qty(l.qty), price: Explain.money(l.unitPrice * l.qty), deposit: Explain.money(l.deposit || 0),
+    remaining: Explain.money(Math.max(0, l.unitPrice * l.qty - (l.deposit || 0))) }),
 
   /* القالب من الإعدادات + المتغيّرات */
   tpl: (key, vars, customer) => {

@@ -1,12 +1,12 @@
 /* sw.js — يخلّى التطبيق يفتح من غير نت + يستقبل الإشعارات والتطبيق مقفول */
 'use strict';
-const VERSION = 'mdr-20.5.0-5fa0c25';
+const VERSION = 'mdr-20.6.0-ceed2e3';
 importScripts('engine/cloud-catalog.js');   // نفس أسماء الأحداث وأيقوناتها اللى فى البرنامج
 
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png',
   'engine/cloud-config.js', 'engine/ui-utils.js', 'engine/storage.js', 'engine/pay-methods.js', 'engine/units.js', 'engine/explain.js',
   'engine/due-tracker.js', 'engine/suppliers-ledger.js', 'engine/idx.js', 'engine/contact-ledger.js', 'engine/balances.js',
-  'engine/invoice-book.js', 'engine/cash-ledger.js', 'engine/profit-ledger.js', 'engine/tx-book.js', 'engine/stock-adjust.js', 'engine/cloud-catalog.js', 'engine/cloud-docs.js',
+  'engine/bundles.js', 'engine/invoice-book.js', 'engine/cash-ledger.js', 'engine/deposits.js', 'engine/profit-ledger.js', 'engine/tx-book.js', 'engine/stock-adjust.js', 'engine/cloud-catalog.js', 'engine/cloud-docs.js',
   'js/fmt.js', 'js/api.js', 'js/data.js', 'js/full.js', 'js/ui.js', 'js/push.js', 'js/app.js',
   'js/screens/login.js', 'js/bio.js', 'js/screens/lock.js', 'js/screens/sale.js', 'js/screens/home.js', 'js/screens/notifications.js', 'js/screens/invoice.js', 'js/screens/lists.js', 'js/screens/txlog.js',
   'js/screens/devices.js', 'js/screens/prefs.js', 'js/screens/rules.js', 'js/screens/more.js', 'js/update.js'];

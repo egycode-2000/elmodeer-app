@@ -107,6 +107,8 @@
 <link rel="stylesheet" href="styles/v19.css"/> <!-- 🔢🧮 V19 -->
 <link rel="stylesheet" href="styles/tx-log.css"/> <!-- 📒 V20.3: سجل الحركات -->
 <link rel="stylesheet" href="styles/accounts-hr.css"/> <!-- 💰👥 V20.3 -->
+<link rel="stylesheet" href="styles/bundles.css"/> <!-- 🎁 V20.6: الباكج -->
+<link rel="stylesheet" href="styles/send-kit.css"/> <!-- 📨 V20.6: رسالة نصية أو PDF -->
 <link rel="stylesheet" href="styles/help.css"/> <!-- 💡 V20.5: الشرح والمساعدة -->
 
 <!-- ============================================================
@@ -132,6 +134,9 @@
 <script src="scripts/core/brand.js" defer></script>
 <script src="scripts/core/demo-mode.js" defer></script> <!-- 🧪 الوضع التجريبى (بيتشغّل من نافذة الكود الخفى) -->
 <script src="scripts/core/msg-vars.js" defer></script> <!-- 🔤 محرّك متغيّرات الرسايل — كل المتغيّرات فى كل قالب -->
+<script src="scripts/core/send-papers.js" defer></script> <!-- 📄 V20.6: ورق الرسايل PDF -->
+<script src="scripts/core/send-kit.js" defer></script> <!-- 📨 V20.6: رسالة نصية أو PDF — مكان واحد -->
+<script src="scripts/core/send-share.js" defer></script> <!-- 📤 V20.6: مشاركة الملف من التابلت -->
 <script src="scripts/core/msg-preview.js" defer></script> <!-- 👁️ معاينة أى رسالة قبل الإرسال -->
 <script src="scripts/core/secret-code.js" defer></script> <!-- 🔐 الكود الخفى — يشتغل فى أى شاشة فى البرنامج -->
 <script src="scripts/core/return-template.js" defer></script> <!-- ↩️ شكل رسالة المرتجع -->
@@ -159,12 +164,14 @@
 <script src="scripts/core/contact-ledger.js" defer></script>
 <script src="scripts/core/balances.js" defer></script> <!-- 🔗 V19: مصدر واحد للأرصدة + فحص التطابق -->
 <script src="scripts/core/data-repair.js" defer></script> <!-- 🩺 V20.2: تصليح أثر التصفير القديم -->
+<script src="scripts/core/bundles.js" defer></script> <!-- 🎁 V20.6: نظام الباكج (المتاح • توزيع السعر • العرض) -->
 <script src="scripts/core/invoice-book.js" defer></script> <!-- ✏️ V19.6: الفاتورة الحالية + تعديل الفواتير + أرقام المبيعات -->
 <script src="scripts/core/cash-ledger.js" defer></script>
 <script src="scripts/core/ac-modal.js" defer></script> <!-- 🪟 V20.3: نافذة الحسابات والموظفين (زراير ثابتة تحت) -->
 <script src="scripts/core/safes.js" defer></script> <!-- 💰 V20.3: الخزن والحسابات والعمولة والتقفيل -->
 <script src="scripts/core/hr.js" defer></script> <!-- 👥 V20.3: الموظفين والحضور -->
 <script src="scripts/core/payroll.js" defer></script> <!-- 👥 V20.3: المسير ودفتر الموظف -->
+<script src="scripts/core/deposits.js" defer></script> <!-- ➕ V20.6: بنود الإيداع (مشترك مع الموبايل) -->
 <script src="scripts/core/profit-ledger.js" defer></script>
 <script src="scripts/core/tx-book.js" defer></script> <!-- 📒 V20.3: كل الحركات + البحث (مشترك مع الموبايل) -->
 
@@ -185,6 +192,7 @@
 <script src="scripts/modules/stock-count.js" defer></script> <!-- 📋 V10: الجرد -->
 <script src="scripts/modules/purchase-return.js" defer></script> <!-- 🔙 V10: مرتجع المشتريات -->
 <script src="scripts/modules/layaway.js" defer></script> <!-- 📦 V10: حجز صنف مش موجود + "وصل" -->
+<script src="scripts/modules/bundles-ui.js" defer></script> <!-- 🎁 V20.6: شاشة الباكجات -->
 <script src="scripts/modules/exchange.js" defer></script> <!-- 🔄 V10: التبديل -->
 <script src="scripts/modules/invoice-edit-ui.js" defer></script> <!-- ✏️ V19.6: زرار تعديل الفاتورة -->
 <script src="scripts/core/whats-new.js" defer></script> <!-- 📣 V19.6: نافذة الجديد فى التحديث -->
@@ -339,6 +347,8 @@
       <div id="editCustBalNow" style="font-size:12px;color:var(--text-secondary);margin-top:5px;"></div></div>
     <div class="mb-3"><label class="form-label">⏳ أقصى آجل مسموح (اختيارى — فاضى = مفتوح)</label><input type="number" id="editCustCreditLimit" class="form-input" min="0" step="any" placeholder="مثلاً 5000"/></div>
     <label class="mb-4" style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;"><input type="checkbox" id="editCustWaOptOut"/> 🔕 مايتبعتلوش رسايل واتساب</label>
+    <div class="mb-4" id="editCustWaFmtWrap"><label class="form-label">📨 رسايله بتتبعت إزاى؟</label>
+      <select id="editCustWaFmt" class="form-select"><option value="">زى الأساسى فى الإعدادات</option><option value="text">💬 رسالة نصية</option><option value="pdf">📄 ملف PDF</option></select></div>
     <div class="flex gap-2 justify-end">
       <button id="editCustSaveBtn" class="btn btn-primary flex-1">حفظ التعديلات</button>
       <button id="editCustCancelBtn" class="btn btn-secondary">إلغاء</button>
@@ -606,6 +616,7 @@
 <script src="../tablet/money.js" defer></script>
 <script src="../tablet/return.js" defer></script>
 <script src="../tablet/remote.js" defer></script>
+<script src="../tablet/wa.js" defer></script>
 <script src="../js/update.js" defer></script>
 
 

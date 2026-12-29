@@ -121,7 +121,10 @@ const CloudEvents = {
   },
   _discountPct: (S, inv) => {
     let max = 0;
+    // 🎁 V20.6: الباكج خصمه بيتقاس على سعر الباكج المتسجّل — مش على كل صنف جواه
+    Bundles.view(inv.items).forEach(r => { if (r.isBundle && r.lines[0].bundle.base > r.sellPrice) max = Math.max(max, Math.round((r.lines[0].bundle.base - r.sellPrice) / r.lines[0].bundle.base * 100)); });
     (inv.items || []).forEach(l => {
+      if (Bundles.isLine(l)) return;
       const lp = CloudEvents._listPrice(S, l), p = parseFloat(l.sellPrice) || 0;
       if (lp > 0 && p < lp) max = Math.max(max, Math.round((lp - p) / lp * 100));
     });
@@ -593,6 +596,16 @@ const CloudRequests = {
     }
     const cart = [];
     for (const it of (p.items || [])) {
+      if (it.bundleId) {   // 🎁 V20.6: باكج من التابلت ← نفس دالة شاشة البيع (الأصناف والتكلفة من هنا)
+        const b = Bundles.get(it.bundleId), n = parseInt(it.qty) || 0, bp = Math.round((parseFloat(it.price) || 0) * 100) / 100;
+        if (!b) return { ok: false, msg: 'الباكج مش موجود على الكمبيوتر' };
+        if (n <= 0 || n !== parseFloat(it.qty) || bp < 0) return { ok: false, msg: `عدد أو سعر غلط فى «${b.name}»` };
+        const sig = (a) => a.map(x => x.join('|')).sort().join(',');
+        if (Array.isArray(it.parts) && sig(it.parts) !== sig(Bundles.parts(b).map(x => [x.id, x.unitKey, x.per]))) return { ok: false, msg: `أصناف «${b.name}» اتغيّرت على الكمبيوتر — ضيفه للفاتورة تانى` };
+        if (Bundles.parts(b).some(x => !x.it)) return { ok: false, msg: `فيه صنف اتمسح من «${b.name}»` };
+        cart.push(...Bundles.build(b, n, bp));
+        continue;
+      }
       const db = S.inventory.find(i => i.id === it.id);
       const qty = Math.round((parseFloat(it.qty) || 0) * 1000) / 1000;
       const price = Math.round((parseFloat(it.price) || 0) * 100) / 100;
@@ -678,10 +691,12 @@ const CloudRequests = {
       const fromInv = parseInt(it.fromInv) || null;
       if (qty <= 0 || price < 0) return { ok: false, msg: 'كمية أو سعر غلط فى المرتجع' };
       if (fromInv) {
-        const src = S.invoices.find(v => v.id === fromInv);
-        const line = src && (src.items || []).find(x => x.id === id && (x.factor || 1) === factor);
+        const src = S.invoices.find(v => v.id === fromInv), L = src ? InvoiceBook.lines(src) : [];   // V20.6: الفاتورة الحالية، وكل سطر برقمه
+        if (it.bundleKey && src) { items.push({ bundleKey: String(it.bundleKey), qty, returnPrice: price, _fromInv: fromInv }); continue; }
+        const ln = parseInt(it.ln) || 0;
+        const line = ln ? L.find(x => x.ln === ln && x.id === id) : L.find(x => x.id === id && (x.factor || 1) === factor);
         if (!line) return { ok: false, msg: `الصنف (#${id}) مش موجود فى الفاتورة #${fromInv}` };
-        items.push({ id, name: line.name, qty, returnPrice: price, sellPrice: line.sellPrice, buyPrice: line.buyPrice || 0, unit: line.unit || '', factor, _fromInv: fromInv });
+        items.push({ id, name: line.name, qty, returnPrice: price, sellPrice: line.sellPrice, buyPrice: line.buyPrice || 0, unit: line.unit || '', factor, _fromInv: fromInv, ...(ln ? { ln } : {}) });
       } else {
         if (!db) return { ok: false, msg: `صنف مش موجود (#${id})` };
         items.push({ id, name: db.name, qty, returnPrice: price, sellPrice: db.sellPrice || price, buyPrice: db.buyPrice || 0, unit: '', factor: 1 });

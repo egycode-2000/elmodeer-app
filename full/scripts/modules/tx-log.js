@@ -18,7 +18,7 @@ const TxLog = {
   _timer: null, _qT: null, _hooked: false,
 
   /* مين يشوف أنهى تبويب */
-  TAB_PERM: { sale: ['sell', 'viewSalesTotal'], ret: ['returns', 'sell'], pur: ['manageSuppliers'], pay: ['collectDebt', 'manageSuppliers'], tr: ['manageExpenses'], exp: ['manageExpenses'] },
+  TAB_PERM: { sale: ['sell', 'viewSalesTotal'], ret: ['returns', 'sell'], pur: ['manageSuppliers'], pay: ['collectDebt', 'manageSuppliers'], tr: ['manageExpenses'], dep: ['manageExpenses'], exp: ['manageExpenses'] },
   _has: (list) => Auth.isAdmin() || list.some(k => Auth.hasPerm(k)),
   tabs: () => TxBook.ORDER.filter(t => TxLog._has(TxLog.TAB_PERM[t])),
   /* «خارج» فى تحصيل ودفع = سداد موردين ← محتاج صلاحية الموردين */
@@ -113,10 +113,11 @@ const TxLog = {
     document.getElementById('txl_tabs').innerHTML = [['all', '📋 الكل']].concat(tabs.map(t => [t, `${TxBook.TYPES[t].icon} ${TxBook.TYPES[t].label}`]))
       .map(([k, l]) => `<button class="txl-tab ${st.tab === k ? 'on' : ''}" onclick="TxLog.setTab('${k}')">${l} <small>${cnt[k] || 0}</small></button>`).join('');
     const sub = st.tab === 'pay' && !subLock
-      ? `<div class="txl-chips" style="margin:10px 0 0;">${[['', 'الكل'], ['in', '⬇️ داخل من العملاء'], ['out', '⬆️ خارج للموردين وغيرهم']].map(([k, l]) => `<button class="txl-chip ${st.sub === k ? 'on' : ''}" onclick="TxLog.setSub('${k}')">${l}</button>`).join('')}</div>` : '';
+      ? `<div class="txl-chips" style="margin:10px 0 0;">${[['', 'الكل'], ['in', '⬇️ داخل من العملاء'], ['out', '⬆️ خارج للموردين وغيرهم']].map(([k, l]) => `<button class="txl-chip ${st.sub === k ? 'on' : ''}" onclick="TxLog.setSub('${k}')">${l}</button>`).join('')}</div>`
+      : st.tab === 'dep' ? `<div class="txl-chips" style="margin:10px 0 0;">${[['', 'الكل']].concat(['owner', 'open', 'income', 'other', 'none'].filter(k => k !== 'other' || base.some(r => r.t === 'dep' && r.sub === 'other')).map(k => [k, `${Deposits.icon(k)} ${Deposits.label(k)}`])).map(([k, l]) => `<button class="txl-chip ${st.sub === k ? 'on' : ''}" onclick="TxLog.setSub('${k}')">${l}</button>`).join('')}</div>` : '';
     document.getElementById('txl_sub').innerHTML = sub;
     let rows = st.tab === 'all' ? base : base.filter(r => r.t === st.tab);
-    if (st.tab === 'pay' && st.sub) rows = rows.filter(r => r.sub === st.sub);
+    if ((st.tab === 'pay' || st.tab === 'dep') && st.sub) rows = rows.filter(r => r.sub === st.sub);
     TxLog._rows = rows;
 
     // 🔢 الأرقام من المصادر المركزية (للفترة كلها — مش للبحث)
@@ -131,7 +132,7 @@ const TxLog = {
     if (!rows.length) { body.innerHTML = `<div class="card text-center" style="padding:30px;color:var(--text-secondary);">مفيش حركات ${st.q ? 'بالبحث ده ' : ''}فى «${UI.esc(R.label)}»</div>`; return; }
     body.innerHTML = TxLog._personLine(rows) + TxLog.tableHTML(rows.slice(0, st.limit), R.many || !!st.q) +
       (rows.length > st.limit ? `<div class="txl-more"><button class="btn btn-secondary" onclick="TxLog.more()">اعرض أكتر (${rows.length - st.limit} كمان)</button></div>` : '') +
-      (st.tab === 'tr' || st.tab === 'pay' ? `<div class="txl-note">💡 «⛔ إلغاء بحركة عكسية» بدل التعديل: الحركة القديمة بتفضل ظاهرة ومشطوبة وبتتعمل حركة عكسها — زى البنوك بالظبط.</div>` : '');
+      (st.tab === 'tr' || st.tab === 'pay' || st.tab === 'dep' ? `<div class="txl-note">💡 «⛔ إلغاء بحركة عكسية» بدل التعديل: الحركة القديمة بتفضل ظاهرة ومشطوبة وبتتعمل حركة عكسها — زى البنوك بالظبط.</div>` : '');
   },
 
   /* لو البحث برقم موبايل أو اسم لشخص واحد ← رصيده وزرار صفحته */
@@ -160,6 +161,10 @@ const TxLog = {
   },
 
   /* ---------- الزراير جنب كل حركة ---------- */
+  /* 📨 V20.6: ليها ورقة ← رسالة نصية أو PDF (أو زرار واحد لو الاختيارين مقفولين) */
+  _waActs: (a, r, label) => SendKit.both()
+    ? a.push(['💬', `رسالة واتساب — ${label}`, `TxLog.wa('${r.key}','text')`], ['📄', `PDF واتساب — ${label}`, `TxLog.wa('${r.key}','pdf')`])
+    : a.push(['📲', label, `TxLog.wa('${r.key}')`]),
   actions: (r) => {
     const a = [['👁', 'فتح', `TxLog.open('${r.key}')`]];
     const S = Core.get();
@@ -168,16 +173,20 @@ const TxLog = {
       const v = (S.invoices || []).find(x => x.id === r.id);
       if (typeof InvEditUI !== 'undefined' && InvEditUI.can() && v && !v.exchangeId) a.push(['✏️', 'تعديل الفاتورة', `TxLog.edit('${r.key}')`]);
       if (Auth.hasPerm('returns') || Auth.isAdmin()) a.push(['↩️', 'مرتجع منها', `TxLog.ret('${r.key}')`]);
-      a.push(['📲', 'ابعتها واتساب', `TxLog.wa('${r.key}')`]);
+      TxLog._waActs(a, r, 'ابعتها واتساب');
     } else if (r.t === 'ret') {
-      a.push(['📲', 'إيصال المرتجع واتساب', `TxLog.wa('${r.key}')`]);
+      TxLog._waActs(a, r, 'إيصال المرتجع واتساب');
     } else if (r.t === 'pur') {
       if (r.sub === 'buy' && typeof PurchaseReturn !== 'undefined' && TxLog._has(['manageSuppliers'])) a.push(['↩️', 'مرتجع شراء منها', `TxLog.ret('${r.key}')`]);
       if (r.partyId) a.push(['📲', 'واتساب للمورد', `TxLog.wa('${r.key}')`]);
     } else if (r.t === 'pay') {
-      if (r.partyId) a.push(['📲', r.sub === 'in' ? 'إيصال واتساب' : 'واتساب', `TxLog.wa('${r.key}')`]);
+      if (r.partyId && r.sub === 'in' && r.src === 'contact') TxLog._waActs(a, r, 'إيصال واتساب');
+      else if (r.partyId) a.push(['📲', 'واتساب', `TxLog.wa('${r.key}')`]);
       if (TxLog.canCancel(r)) a.push(['⛔', 'إلغاء بحركة عكسية — بكود المدير', `TxLog.cancel('${r.key}')`]);
     } else if (r.t === 'tr') {
+      if (TxLog.canCancel(r)) a.push(['⛔', 'إلغاء بحركة عكسية — بكود المدير', `TxLog.cancel('${r.key}')`]);
+    } else if (r.t === 'dep') {
+      if (r.sub === 'none' && Auth.isAdmin()) a.push(['🏷️', 'حدّد البند', `TxLog.depKind(${r.id})`]);
       if (TxLog.canCancel(r)) a.push(['⛔', 'إلغاء بحركة عكسية — بكود المدير', `TxLog.cancel('${r.key}')`]);
     } else if (r.t === 'exp') {
       if (TxLog._has(['manageExpenses']) && typeof ExpensesModule !== 'undefined') {
@@ -195,7 +204,7 @@ const TxLog = {
       const e = Person._entry(r.key);
       return !!e && Person.canEdit(e) && TxLog._has(r.sub === 'in' ? ['collectDebt'] : ['manageSuppliers']);
     }
-    if (r.t === 'tr') return TxLog._has(['manageExpenses']);
+    if (r.t === 'tr' || r.t === 'dep') return TxLog._has(['manageExpenses']);
     return false;
   },
 
@@ -261,7 +270,7 @@ const TxLog = {
       const raw = (S.invoices || []).find(x => x.id === r.id), v = InvoiceBook.view(raw);
       const rets = (S.returns || []).filter(x => x.invoiceId === r.id);
       body = TxLog._dl('العميل', UI.esc(r.party + (r.phone ? ' — ' + r.phone : ''))) +
-        `<div class="card" style="padding:8px 10px;margin:10px 0;">${(v.items || []).map(l => TxLog._dl(`${UI.esc(l.name)} × ${UI.esc(Explain.qty(l.qty))} ${UI.esc(Explain.unitOf(l))}`, M((parseFloat(l.qty) || 0) * (parseFloat(l.sellPrice) || 0)))).join('')}</div>` +
+        `<div class="card" style="padding:8px 10px;margin:10px 0;">${Bundles.view(v.items).map(l => TxLog._dl(`${UI.esc(l.name)}${Bundles.subHTML(l)} × ${UI.esc(Explain.qty(l.qty))} ${UI.esc(Explain.unitOf(l))}`, M((parseFloat(l.qty) || 0) * (parseFloat(l.sellPrice) || 0)))).join('')}</div>` +
         TxLog._dl('الإجمالى', M(v.total)) +
         TxLog._dl(`المدفوع${r.method ? ' — ' + UI.esc(r.method) : ''}`, M(v.paid || 0), 'txl-ok') +
         TxLog._dl('باقى الفاتورة', r.left > 0.009 ? `متبقى عليه ${M(r.left)}` : 'خالص', r.left > 0.009 ? 'txl-due' : 'txl-ok') +
@@ -271,7 +280,7 @@ const TxLog = {
       const x = (S.returns || []).find(z => z.id === r.id);
       body = TxLog._dl('العميل', UI.esc(r.party + (r.phone ? ' — ' + r.phone : ''))) +
         TxLog._dl('من فاتورة', x.invoiceId ? `<a href="#" onclick="event.preventDefault();TxLog.open('sale:${x.invoiceId}')">#${x.invoiceId}</a>` : '') +
-        `<div class="card" style="padding:8px 10px;margin:10px 0;">${(x.items || []).map(l => TxLog._dl(`${UI.esc(l.name)} × ${UI.esc(Explain.qty(l.qty))}`, M((parseFloat(l.qty) || 0) * (parseFloat(l.sellPrice || l.price) || 0)))).join('')}</div>` +
+        `<div class="card" style="padding:8px 10px;margin:10px 0;">${Bundles.view(x.items).map(l => TxLog._dl(`${UI.esc(l.name)}${Bundles.subHTML(l)} × ${UI.esc(Explain.qty(l.qty))}`, M((parseFloat(l.qty) || 0) * (parseFloat(l.sellPrice || l.price) || 0)))).join('')}</div>` +
         TxLog._dl('القيمة', M(r.amount)) + TxLog._dl('الفلوس', UI.esc(r.method)) + TxLog._dl('رجع المخزن', x.restock === false ? 'لأ (تالف)' : 'آه') +
         TxLog._dl('السبب', UI.esc(x.reason || '')) + TxLog._dl('📝 ملاحظة', UI.esc(x.note || ''));
     } else if (r.t === 'pur') {
@@ -296,13 +305,18 @@ const TxLog = {
       body = TxLog._dl('من', UI.esc(PayMethods.shortName(r.fromId))) + TxLog._dl('لـ', UI.esc(r.toId ? PayMethods.shortName(r.toId) : '؟')) +
         TxLog._dl('المبلغ', M(r.amount)) + TxLog._dl('الرسوم', r.fee ? M(r.fee) + ' (اتسجّلت مصروف)' : 'مفيش') + TxLog._dl('البيان', UI.esc(r.desc)) +
         (P && P.out.cancelled ? `<div class="txl-note" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;">❌ اتلغى ${UI.esc(Explain.dateTime(P.out.cancelled.at))} — ${UI.esc(P.out.cancelled.by || '')} — السبب: ${UI.esc(P.out.cancelled.reason || '')}${P.out.cancelled.feeRefunded ? ` • الرسوم ${M(P.out.cancelled.feeRefunded)} رجعت` : ''}</div>` : '');
+    } else if (r.t === 'dep') {
+      body = TxLog._dl('البند', UI.esc(`${Deposits.icon(r.sub)} ${Deposits.label(r.sub)}`)) + TxLog._dl('المبلغ', M(r.amount), 'txl-ok') +
+        TxLog._dl('دخل فى', UI.esc(r.method)) + TxLog._dl('📝 البيان', UI.esc(r.note || '')) +
+        (r.sub === 'none' ? `<div class="txl-note">الإيداع ده مالوش بند، فمش محسوب فى رأس المال ولا الربح.${Auth.isAdmin() ? ' دوس «🏷️ حدّد البند».' : ''}</div>` : `<div class="txl-note">${UI.esc(Deposits.KINDS[r.sub].hint)}</div>`) +
+        (r.cancelled ? `<div class="txl-note" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;">❌ اتلغى ${r.cancelled.at ? UI.esc(Explain.dateTime(r.cancelled.at)) + ' — ' : ''}${UI.esc(r.cancelled.by || '')} — السبب: ${UI.esc(r.cancelled.reason || '')}</div>` : '');
     } else if (r.t === 'exp') {
       const x = (S.expenses || []).find(z => z.id === r.id) || {};
       body = TxLog._dl('البند', UI.esc(x.kind === 'personal' ? 'مسحوبات صاحب المعرض' : (x.bucket || ''))) + TxLog._dl('السبب', UI.esc(x.reason || '')) +
         TxLog._dl('لمين', UI.esc(x.payee || '')) + TxLog._dl('المبلغ', M(r.amount), 'txl-due') + TxLog._dl('اتدفع من', UI.esc(r.method));
     }
     const acts = TxLog.actions(r).filter(a => a[0] !== '👁');
-    const btn = (a, i) => `<button class="btn ${a[0] === '⛔' || a[0] === '🗑️' || a[0] === '↩️' ? 'btn-danger' : a[0] === '📲' ? 'btn-success' : a[0] === '✏️' ? 'btn-primary' : 'btn-secondary'} ${acts.length % 2 && i === acts.length - 1 ? 'wide' : ''}" onclick="${a[2]}">${a[0]} ${UI.esc(a[1].split(' — ')[0])}</button>`;
+    const btn = (a, i) => `<button class="btn ${a[0] === '⛔' || a[0] === '🗑️' || a[0] === '↩️' ? 'btn-danger' : a[0] === '📲' || a[0] === '💬' ? 'btn-success' : a[0] === '✏️' ? 'btn-primary' : 'btn-secondary'} ${acts.length % 2 && i === acts.length - 1 ? 'wide' : ''}" onclick="${a[2]}">${a[0]} ${UI.esc(a[1].split(' — ')[0])}</button>`;
     const extra = (r.t === 'sale' && !r.cancelled && r.left > 0.009 && r.partyId && Auth.hasPerm('collectDebt') && typeof CRMModule !== 'undefined')
       ? `<button class="btn btn-secondary wide" onclick="TxLog.closeDrawer();CRMModule.openCollect(${r.partyId})">💵 تحصيل باقى الفاتورة</button>` : '';
     TxLog.closeDrawer();
@@ -343,17 +357,78 @@ const TxLog = {
     if (t === 'sale') { App.renderPage('sales'); return SalesModule.findReturn(id); }
     if (t === 'pur') { const x = (Core.get().supplies || []).find(s => s.id === id); if (x) return PurchaseReturn.open(x.supplierId, x.id); }
   },
-  wa: (key) => {
+  wa: (key, format) => {
     const r = TxLog._row(key); if (!r) return;
-    if (r.t === 'sale') return SalesModule.waInvoice(r.id);
-    if (r.t === 'ret') return SalesModule.waReturn(r.id);
-    if (r.t === 'pay' && r.sub === 'in' && r.src === 'contact' && typeof CRMModule !== 'undefined') return CRMModule.waReceipt(r.partyId, r.amount, r.method);
+    if (r.t === 'sale') return SalesModule.waInvoice(r.id, format);
+    if (r.t === 'ret') return SalesModule.waReturn(r.id, format);
+    if (r.t === 'pay' && r.sub === 'in' && r.src === 'contact' && typeof CRMModule !== 'undefined') return CRMModule.waReceipt(r.partyId, r.amount, r.method, format, r.key);
     if (r.partyId) return UI.waMenu(r.partyId);
   },
   cancel: (key) => {
     const r = TxLog._row(key); if (!r) return;
     if (r.t === 'pay') { TxLog.closeDrawer(); return Person.cancelDialog(key); }   // نفس الإلغاء بتاع صفحة العميل (بيظبط الكشف والخزنة وباقى الفاتورة)
     if (r.t === 'tr') return TxLog._trCancelDialog(r);
+    if (r.t === 'dep') return TxLog._depCancelDialog(r);
+  },
+
+  /* ---------- ➕ V20.6: الإيداع (الإلغاء وتحديد البند) — الحساب كله فى Deposits ---------- */
+  _depCancelDialog: (r) => {
+    TxLog.closeDrawer();
+    AcModal.open('txlDepModal', {
+      title: '⛔ إلغاء الإيداع ده؟',
+      body: `<div class="ac-q blue"><b>${UI.esc(r.desc)}</b><div class="ac-note">${UI.esc(Explain.dateTime(r.date))} • ${UI.esc(Explain.money(r.amount))} • ${UI.esc(r.method)}</div></div>
+        <div class="ac-note">الإيداع مش هيتمسح: هيفضل ظاهر ومشطوب، والفلوس تخرج من ${UI.esc(r.method)} بحركة عكسه، وكل رقم اتأثر بيه يرجع زى ما كان.</div>
+        <label class="ac-lbl">السبب (إجبارى)</label><input id="txl_dreason" class="form-input" placeholder="مثلاً: اتسجّل مرتين">`,
+      foot: `<button class="btn btn-danger main" onclick="TxLog._doDepCancel(${r.id})">🔑 إلغاء بكود المدير</button><button class="btn btn-secondary" onclick="AcModal.close('txlDepModal')">رجوع</button>`
+    });
+    setTimeout(() => document.getElementById('txl_dreason')?.focus(), 50);
+  },
+  _doDepCancel: async (id) => {
+    const reason = AcModal.val('txl_dreason').trim();
+    if (!reason) return UI.toast('اكتب السبب', 'error');
+    if (!(await Auth.gate(`إلغاء إيداع — ${reason}`, { always: true }))) return;
+    const res = Deposits.reverse(id, reason);
+    if (!res.ok) return UI.toast(res.msg, 'error');
+    AcModal.close('txlDepModal');
+    UI.toast('✅ الإيداع اتلغى بحركة عكسية', 'success');
+    TxLog.refresh();
+  },
+  depKind: (id) => {
+    const r = TxLog._row('dep:' + id); if (!r) return;
+    TxLog.closeDrawer();
+    AcModal.open('txlDepKindModal', {
+      title: '🏷️ الإيداع ده كان إيه؟',
+      body: `<div class="ac-q blue"><b>${UI.esc(Explain.money(r.amount))} • ${UI.esc(r.method)}</b><div class="ac-note">${UI.esc(Explain.dateTime(r.date))}${r.desc ? ' • ' + UI.esc(r.desc) : ''}</div></div>
+        <input type="hidden" id="txl_dkind" value="">
+        ${AcModal.pills('txdk', Deposits.OLD.map(k => [k, `${Deposits.icon(k)} ${Deposits.label(k)}`]), '', 'TxLog._depPill')}
+        <div class="ac-note" id="txl_dhint">اختار البند. المبلغ والتاريخ ورصيد الخزنة مش هيتغيّروا.</div>
+        <div class="ac-note">كانت سلفة أو أمانة من حد؟ الغى الإيداع ده وسجّله تانى «🤝 فلوس لازم ترجع» باسم صاحبها.</div>`,
+      foot: `<button class="btn btn-success main" onclick="TxLog._doDepKind(${id})">💾 حفظ</button><button class="btn btn-secondary" onclick="AcModal.close('txlDepKindModal')">رجوع</button>`
+    });
+  },
+  _depPill: (name, v) => {
+    const h = document.getElementById('txl_dkind'); if (h) h.value = v;
+    document.querySelectorAll(`[data-pill="${name}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    const n = document.getElementById('txl_dhint'); if (n) n.textContent = Deposits.KINDS[v].hint + (v === 'income' ? ' ربح الشهر اللى الإيداع اتسجّل فيه هيزيد.' : '');
+  },
+  _doDepKind: (id) => {
+    if (!Auth.isAdmin()) return UI.toast('تحديد البند للمدير بس', 'error');
+    const k = AcModal.val('txl_dkind');
+    if (!k) return UI.toast('اختار البند', 'error');
+    const res = Deposits.classify(id, k);
+    if (!res.ok) return UI.toast(res.msg, 'error');
+    AcModal.close('txlDepKindModal');
+    UI.toast('✅ البند اتحفظ', 'success');
+    TxLog.refresh();
+  },
+  /* من كارت صاحب المعرض: كل الإيداعات (kind = 'none' ← اللى محتاجة بند من أول يوم) */
+  openDeposits: (kind) => {
+    const st = TxLog.st;
+    if (!st.preset) st.preset = TxLog._defaultPreset();
+    st.tab = 'dep'; st.sub = kind || ''; st.q = ''; st.method = ''; st.limit = 300;
+    if (kind === 'none') { const d = Deposits.live().filter(m => Deposits.kindOf(m) === 'none').map(m => Core.localDate(m.date)).sort()[0]; st.preset = 'custom'; st.from = d || Core.todayLocal(); st.to = Core.todayLocal(); }
+    else st.preset = 'month';
+    App.renderPage('txlog'); TxLog.render();
   },
   _trCancelDialog: (r) => {
     TxLog.closeDrawer();
@@ -394,7 +469,7 @@ const TxLog = {
     const S = Core.get();
     if (r.t === 'sale') return Print.invoice(InvoiceBook.view((S.invoices || []).find(v => v.id === r.id)));
     const title = r.t === 'pay' ? (r.sub === 'in' ? 'إيصال استلام نقدية' : 'إيصال صرف نقدية') : r.t === 'ret' ? `إيصال مرتجع رقم ${r.no}` :
-      r.sub === 'pret' ? `مرتجع شراء رقم ${r.no}` : r.t === 'pur' ? `فاتورة شراء رقم ${r.no}` : r.t === 'tr' ? `تحويل بين الحسابات رقم ${r.no}` : `إذن صرف مصروف رقم ${r.no}`;
+      r.sub === 'pret' ? `مرتجع شراء رقم ${r.no}` : r.t === 'pur' ? `فاتورة شراء رقم ${r.no}` : r.t === 'tr' ? `تحويل بين الحسابات رقم ${r.no}` : r.t === 'dep' ? `إيصال إيداع رقم ${r.no}` : `إذن صرف مصروف رقم ${r.no}`;
     const kv = (k, v) => v ? `<tr><td style="width:32%;color:#475569;">${k}</td><td><b>${v}</b></td></tr>` : '';
     const body = PrintKit.header(title, `<div>${UI.esc(Explain.dateTime(r.date))}</div>`) +
       `<table class="pk" style="margin-top:12px;"><tbody>

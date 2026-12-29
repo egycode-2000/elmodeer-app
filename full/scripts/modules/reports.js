@@ -347,7 +347,7 @@ const ReportsModule = {
       const cur = InvoiceBook.current(inv0);
       const inv = cur && cur.edited ? { ...inv0, items: cur.items, total: cur.total, paid: cur.paid } : inv0;
       tot+=inv.total; paidT+=inv.paid;
-      const items = (inv.items||[]).map(it=>`<tr><td>${UI.esc(it.name)}</td><td>${it.qty}</td><td>${UI.cur(it.sellPrice)}</td><td>${UI.cur(it.qty*it.sellPrice)}</td></tr>`).join('');
+      const items = Bundles.view(inv.items).map(it=>`<tr><td>${UI.esc(it.name)}${Bundles.subHTML(it)}</td><td>${it.qty}</td><td>${UI.cur(it.sellPrice)}</td><td>${UI.cur(it.qty*it.sellPrice)}</td></tr>`).join('');
       rows += `<tr class="invoice-row" onclick="ReportsModule.toggleContents(${inv.id})">
         <td><span class="inv-chevron" id="chev-${inv.id}">▼</span> #${inv.id}${cur && cur.edited ? ' <span class="badge" style="font-size:10px;">✏️ معدّلة</span>' : ''}</td><td>${UI.esc(inv.customerName||ReportsModule._custName(inv.customerId))}</td>
         <td>${UI.cur(inv.total)}</td><td>${UI.cur(inv.paid)}</td><td class="${(inv.remainingDebt||0)>0?'text-red-600':'text-green-600'}">${UI.cur(inv.remainingDebt||0)}</td><td>${UI.dateTime(inv.date)}</td>
@@ -490,7 +490,8 @@ const ReportsModule = {
     // 🗑️ خسائر الهالك وعجز الجرد (بالتكلفة — سطر لوحده)
     const wasteLoss = (typeof Wastage !== 'undefined') ? Wastage.total(inRange) : 0;
     const deposits = ProfitLedger.forfeitedDeposits(inRange);   // 💰 V19.9.2: عرابين محتجزة (نفس سلّم الربح)
-    const profit = total - cogs - expTotal - returnProfitLost - returnDamage - wasteLoss + deposits;
+    const otherIncome = ProfitLedger.otherIncome(inRange);      // 💡 V20.6: إيراد تانى (بند فى الإيداع)
+    const profit = total - cogs - expTotal - returnProfitLost - returnDamage - wasteLoss + deposits + otherIncome;
     // ✅ لما التقرير يكون لفترة كاملة (كل الفواتير فى الفترة) لازم يطابق ProfitLedger.summary
 
     // فئة العميل — helper
@@ -499,7 +500,7 @@ const ReportsModule = {
     // === فواتير البيع بالتفصيل الكامل ===
     let salesRows='';
     invs.forEach(inv=>{
-      const items=(inv.items||[]).map(i=>`${UI.esc(i.name)} <span style="color:var(--text-secondary);">×${i.qty}</span> بسعر ${UI.cur(i.sellPrice)}`).join('<br>');
+      const items=Bundles.view(inv.items).map(i=>`${UI.esc(i.name)} <span style="color:var(--text-secondary);">×${i.qty}</span> بسعر ${UI.cur(i.sellPrice)}`).join('<br>');
       salesRows+=`<tr>
         <td>${inv.isEdit ? '✏️ تعديل ' : ''}#${inv.id}</td>
         <td><strong>${UI.esc(ReportsModule._custName(inv.customerId))}</strong><br><span class="badge badge-gold" style="font-size:10px;">${UI.esc(custCat(inv.customerId))}</span></td>
@@ -628,7 +629,7 @@ const ReportsModule = {
           <div class="p-3 tint-blue rounded"><div class="text-xs">توريدات</div><div class="text-xl font-black">${UI.cur(supTotal)}</div></div>
           <div class="p-3 tint-red rounded"><div class="text-xs">مصروفات</div><div class="text-xl font-black">${UI.cur(expTotal)}</div></div>
           <div class="p-3 tint-yellow rounded"><div class="text-xs">مرتجعات</div><div class="text-xl font-black">${UI.cur(retTotal)}</div></div>
-          <div class="p-3 rounded" style="background:var(--bg-elevated);"><div class="text-xs">صافي الربح</div><div class="text-xl font-black">${ProfitLedger.netText(profit)}</div>${returnDamage > 0.004 ? `<div style="font-size:11px;opacity:.8;">منه 🗑️ هالك من مرتجعات تالفة ${UI.cur(returnDamage)}</div>` : ''}${deposits > 0.004 ? `<div style="font-size:11px;opacity:.8;">شامل 💰 عرابين محتجزة ${UI.cur(deposits)}</div>` : ''}</div>
+          <div class="p-3 rounded" style="background:var(--bg-elevated);"><div class="text-xs">صافي الربح</div><div class="text-xl font-black">${ProfitLedger.netText(profit)}</div>${returnDamage > 0.004 ? `<div style="font-size:11px;opacity:.8;">منه 🗑️ هالك من مرتجعات تالفة ${UI.cur(returnDamage)}</div>` : ''}${deposits > 0.004 ? `<div style="font-size:11px;opacity:.8;">شامل 💰 عرابين محتجزة ${UI.cur(deposits)}</div>` : ''}${otherIncome > 0.004 ? `<div style="font-size:11px;opacity:.8;">شامل 💡 إيراد تانى ${UI.cur(otherIncome)}</div>` : ''}</div>
           ${personalTotal > 0 ? `<div class="p-3 tint-blue rounded"><div class="text-xs">مسحوبات صاحب المعرض</div><div class="text-xl font-black">${UI.cur(personalTotal)}</div><div style="font-size:10.5px;opacity:.75;">مش بتتطرح من الربح</div></div>` : ''}
         </div>
       </div>
@@ -1053,7 +1054,7 @@ const ReportsModule = {
           <div class="p-3 tint-red rounded"><div class="text-xs">مصروفات</div><div class="text-xl">${UI.cur(totalExps)}</div></div>
           <div class="p-3 tint-red rounded"><div class="text-xs">ربح المرتجعات</div><div class="text-xl">${UI.cur(totalRets)}</div></div>
           <div class="p-3 tint-red rounded" style="cursor:pointer;" onclick="document.getElementById('rep_type').value='wastage';ReportsModule.onTypeChange();ReportsModule.generate()"><div class="text-xs">🗑️ خسائر الهالك وعجز الجرد</div><div class="text-xl">${UI.cur(wasteLoss)}</div></div>
-          <div class="p-3 tint-yellow rounded"><div class="text-xs">صافي</div><div class="text-xl">${ProfitLedger.netText(net)}</div>${P.deposits > 0.004 ? `<div style="font-size:11px;">شامل 💰 عرابين محتجزة ${UI.cur(P.deposits)}</div>` : ''}</div>
+          <div class="p-3 tint-yellow rounded"><div class="text-xs">صافي</div><div class="text-xl">${ProfitLedger.netText(net)}</div>${P.deposits > 0.004 ? `<div style="font-size:11px;">شامل 💰 عرابين محتجزة ${UI.cur(P.deposits)}</div>` : ''}${P.otherIncome > 0.004 ? `<div style="font-size:11px;">شامل 💡 إيراد تانى ${UI.cur(P.otherIncome)}</div>` : ''}</div>
         </div>
       </div>`;
   },
@@ -1207,7 +1208,7 @@ const ReportsModule = {
         <td>${lastSup ? UI.dateOnly(lastSup.date) : '-'}</td>
         <td class="hide-print">
           <button class="btn btn-secondary btn-sm" onclick="SuppliersModule.openStatement(${c.id})">🧾</button>
-          ${c.phone ? `<button class="btn btn-secondary btn-sm" onclick="SuppliersModule.waStatement(${c.id})">📲</button>` : ''}
+          ${c.phone ? SendKit.btns({ fn: 'SuppliersModule.waStatement', args: c.id, doc: 'statement', cid: c.id, small: true }) : ''}
         </td>
       </tr>`;
     });
@@ -1322,7 +1323,7 @@ const ReportsModule = {
     invs.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(inv => {
       const P = ReportsModule._invoiceProfit(inv);
       tRev += P.revenue; tCost += P.cost; tNet += P.net; tRet += P.returnedProfit;
-      const items = (inv.items || []).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
+      const items = Bundles.view(inv.items).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
       const color = P.net >= 0 ? 'var(--green)' : 'var(--red)';
       rows += `<tr>
         <td style="font-weight:800;">${inv.isEdit ? '✏️ تعديل ' : ''}#${inv.id}</td>

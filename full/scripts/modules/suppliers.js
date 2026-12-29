@@ -133,7 +133,7 @@ const SuppliersModule = {
             <td>${UI.dateTime(d.date)}</td>
             <td class="hide-print">
               <button class="btn btn-success btn-sm" onclick="SuppliersModule.receiveDeposit(${d.id})">📦 استلام البضاعة</button>
-              ${hasPhone ? `<button class="btn btn-sm" style="background:#25D366;color:white;border:none;" onclick="SuppliersModule.sendDepositReceipt(${d.id})">📲 إيصال</button>` : ''}
+              ${hasPhone ? `${SendKit.btns({ fn: 'SuppliersModule.sendDepositReceipt', args: d.id, doc: 'supplierDep', cid: d.supplierId, small: true })}` : ''}
               <button class="btn btn-danger btn-sm" onclick="SuppliersModule.cancelDeposit(${d.id})">🗑️ إلغاء</button>
             </td>
           </tr>`;
@@ -1155,14 +1155,15 @@ const SuppliersModule = {
   },
 
   // 📲 إرسال إيصال عربون واتساب (بدون تعطيل البرنامج)
-  sendDepositReceipt: (depId) => {
+  sendDepositReceipt: (depId, format) => {
     const S = Core.get();
     const d = (S.supplierDeposits || []).find(x => x.id === depId);
     if (!d) return UI.toast('العربون غير موجود', 'error');
     const sup = S.customers.find(c => c.id === d.supplierId);
     if (!sup || !sup.phone) return UI.toast('لا يوجد رقم لهذا المورد', 'error');
     const msg = `🪙 إيصال عربون\n${'─'.repeat(15)}\nالمورد: ${sup.name}\nقيمة العربون: ${UI.cur(d.amount)}\n${d.note ? 'مقابل: ' + d.note + '\n' : ''}التاريخ: ${UI.dateTime(d.date)}\n${'─'.repeat(15)}\n${S.settings.showroomName}`;
-    UI.whatsappDirect(sup.phone, msg);
+    return SendKit.send({ doc: { kind: 'supplierDep', id: sup.id, amount: d.amount, methodText: d.payMode === 'external' ? 'دفع خارجى' : PayMethods.shortName(d.payMode || 'cash'), note: d.note || '', date: d.date },
+      text: msg, phone: sup.phone, name: sup.name, customerId: sup.id, format, label: `إيصال عربون — ${sup.name}`, refType: 'supplierPayment', refId: d.id });
   },
 
   // 📦 استلام البضاعة → يفتح نموذج توريد مع تحويل العربون لدفعة
@@ -1735,9 +1736,9 @@ const SuppliersModule = {
     UI.whatsappPreview(c.phone, msg, c.name);
   },
 
-  waStatement: (id) => {
+  waStatement: (id, format) => {
     // 🔗 V19: نفس الكشف الموحّد اللى فى صفحة الشخص (مش الدفتر القديم)
-    if (typeof CRMModule !== 'undefined' && CRMModule.waStatementFull) return CRMModule.waStatementFull(id);
+    if (typeof CRMModule !== 'undefined' && CRMModule.waStatementFull) return CRMModule.waStatementFull(id, format);
     const c = Core.get().customers.find(x => x.id === id);
     if (!c) return;
     if (!c.phone) return UI.toast('لا يوجد رقم لهذا المورد', 'error');

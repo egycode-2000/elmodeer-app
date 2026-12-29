@@ -2,7 +2,7 @@
 'use strict';
 const TxScreen = {
   st: { tab: 'all', sub: '', q: '', preset: null, limit: 150 },
-  PERM: { sale: ['sell', 'viewSalesTotal'], ret: ['returns', 'sell'], pur: ['manageSuppliers'], pay: ['collectDebt', 'manageSuppliers'], tr: ['manageExpenses'], exp: ['manageExpenses'] },
+  PERM: { sale: ['sell', 'viewSalesTotal'], ret: ['returns', 'sell'], pur: ['manageSuppliers'], pay: ['collectDebt', 'manageSuppliers'], tr: ['manageExpenses'], dep: ['manageExpenses'], exp: ['manageExpenses'] },
   _has: (l) => Me.admin() || l.some(k => Me.can(k)),
   tabs: () => TxBook.ORDER.filter(t => TxScreen._has(TxScreen.PERM[t])),
   _key: () => 'mdr_tx_preset_' + ((Me.get() || {}).id || 'u'),
@@ -26,7 +26,7 @@ const TxScreen = {
     const base = TxBook.rows({ types: tabs, inRange: inR, q: st.q }).filter(r => outOk || r.t !== 'pay' || r.sub === 'in');
     const cnt = TxBook.counts(base);
     let rows = st.tab === 'all' ? base : base.filter(r => r.t === st.tab);
-    if (st.tab === 'pay' && st.sub) rows = rows.filter(r => r.sub === st.sub);
+    if ((st.tab === 'pay' || st.tab === 'dep') && st.sub) rows = rows.filter(r => r.sub === st.sub);
     let k = [];
     try { k = TxBook.kpis(st.tab, inR); } catch (_) {}
     if (st.tab === 'all' && !Me.can('viewSalesTotal')) k = [];
@@ -48,6 +48,7 @@ const TxScreen = {
       <div class="chips">${Object.entries(TxBook.PRESETS).map(([k2, p]) => `<button class="chip ${TxScreen._preset() === k2 ? 'on' : ''}" onclick="TxScreen.setPreset('${k2}')">${p.label}</button>`).join('')}</div>
       <div class="chips">${[['all', '📋 الكل']].concat(tabs.map(t => [t, TxBook.TYPES[t].icon + ' ' + TxBook.TYPES[t].label])).map(([k2, l]) => `<button class="chip ${st.tab === k2 ? 'on' : ''}" onclick="TxScreen.setTab('${k2}')">${l} ${cnt[k2] || 0}</button>`).join('')}</div>
       ${st.tab === 'pay' && outOk ? `<div class="chips">${[['', 'الكل'], ['in', '⬇️ داخل'], ['out', '⬆️ خارج']].map(([k2, l]) => `<button class="chip ${st.sub === k2 ? 'on' : ''}" onclick="TxScreen.setSub('${k2}')">${l}</button>`).join('')}</div>` : ''}
+      ${st.tab === 'dep' ? `<div class="chips">${[['', 'الكل']].concat(['owner', 'open', 'income', 'none'].map(x => [x, `${Deposits.icon(x)} ${Deposits.label(x)}`])).map(([k2, l]) => `<button class="chip ${st.sub === k2 ? 'on' : ''}" onclick="TxScreen.setSub('${k2}')">${l}</button>`).join('')}</div>` : ''}
       ${k.length ? `<div class="kpis">${k.map(x => `<div class="k"><div class="l">${F.esc(x.label)}</div><div class="v">${x.plain ? x.v : F.n(x.v)}</div></div>`).join('')}</div>` : ''}
       <div class="card">${list || '<div class="empty">مفيش حركات فى الفترة دى</div>'}
         ${rows.length > st.limit ? `<button class="btn btn-gray w100" onclick="TxScreen.more()">اعرض أكتر (${rows.length - st.limit})</button>` : ''}</div>
@@ -64,7 +65,7 @@ const TxScreen = {
       <div class="muted" style="margin-bottom:8px">${F.esc(Explain.dateTime(r.date))}${r.by ? ' • ' + F.esc(r.by) : ''}</div>
       ${kv('الاسم', F.esc(r.party))}${kv('الموبايل', r.phone ? `<span class="ltr">${F.esc(r.phone)}</span>` : '')}
       ${kv('البيان', F.esc(r.desc))}${kv('المبلغ', F.n(r.amount))}${kv('الدفع', F.esc(r.method))}
-      ${kv('حسابه دلوقتى', bal)}
+      ${kv('حسابه دلوقتى', bal)}${r.t === 'dep' ? `<div class="note">${F.esc(r.sub === 'none' ? 'من غير بند، فمش محسوب فى رأس المال ولا الربح. حدّد بنده من سجل الحركات على الكمبيوتر.' : Deposits.KINDS[r.sub].hint)}</div>` : ''}
       ${r.cancelled ? `<div class="note warn">❌ اتلغت${r.cancelled.reason ? ' — ' + F.esc(r.cancelled.reason) : ''}</div>` : ''}
       <div class="acts">
         ${r.invoiceId ? `<a class="btn btn-gray" href="#/inv/${r.invoiceId}" onclick="View.closeSheet()">🧾 الفاتورة #${r.invoiceId}</a>` : ''}

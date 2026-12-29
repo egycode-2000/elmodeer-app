@@ -113,13 +113,15 @@ const SalesModule = {
     });
 
     let itemOpts = '<option value="">- اختر الصنف -</option>';
+    // 🎁 V20.6: الباكجات فوق الأصناف (المتاح = من مخزون أصنافها)
+    Bundles.active().forEach(b => { const st = Bundles.stock(b); itemOpts += `<option value="b:${b.id}" data-price="${Bundles.priceOf(b)}">${Bundles.ICON} ${esc(b.name)} [${st.n > 0 ? `المخزن يكفى: ${st.n}` : `ناقص: ${esc(st.short.join('، '))}`}]</option>`; });
     S.inventory.filter(i => i.qty > 0).forEach(i => {
       const avail = (typeof Units !== 'undefined') ? Units.fmtQty(i) : UI.qty(i.qty);
       itemOpts += `<option value="${i.id}" data-price="${i.sellPrice || 0}">${esc(i.name)} [متاح: ${esc(avail)}]</option>`;
     });
 
     const cartLines = SalesModule._cartRowsHTML();
-    const invTotal = SalesModule.cart.reduce((a, c) => a + c.qty * c.sellPrice, 0);
+    const invTotal = Bundles.total(SalesModule.cart);
     const layout = (S.settings && S.settings.posLayout) || 'stack';
     const host = document.getElementById('sales-body');
     if (!host) return;
@@ -649,14 +651,15 @@ const SalesModule = {
   _edit: null,
   openEdit: (invId) => {
     const cur = InvoiceBook.current(invId); if (!cur) return UI.toast('الفاتورة مش موجودة', 'error');
+    const lines = InvoiceBook.lines(invId, cur);
     if (!SalesModule._edit) SalesModule._saleBackup = { cart: SalesModule.cart, selCust: SalesModule.selCust, payMode: SalesModule._payMode, payOld: SalesModule._payOld, dueDate: SalesModule._dueDate };
     SalesModule._edit = {
       invId, custId: cur.inv.customerId || 0, origTotal: cur.total, paid: cur.paid,
-      orig: new Map(cur.items.map(l => [InvoiceBook.key(l), { ...l }])),
+      orig: new Map(lines.map(l => [InvoiceBook.key(l), { ...l }])),   // V20.6: كل سطر برقمه
       reason: '', settle: null, method: (cur.inv.payments && cur.inv.payments[0] && cur.inv.payments[0].methodId) || 'cash',
       reqId: 'ie-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
     };
-    SalesModule.cart = cur.items.map(l => ({ ...l, _o: true }));
+    SalesModule.cart = lines.map(l => ({ ...l, _o: true }));
     SalesModule.selCust = cur.inv.customerId || 0;
     SalesModule._editIdx = -1; SalesModule._splitMode = false;
     SalesModule.openFull();
@@ -673,7 +676,7 @@ const SalesModule = {
     const E = SalesModule._edit; if (!E) return false;
     const now = SalesModule._editItems();
     if (now.length !== E.orig.size) return true;
-    return now.some(c => { const o = E.orig.get(InvoiceBook.key(c)); return !o || Math.abs(o.qty - c.qty) > 0.0001 || Math.abs(o.sellPrice - c.sellPrice) > 0.001; });
+    return now.some(c => { const o = E.orig.get(InvoiceBook.key(c)); return !o || Math.abs(o.qty - c.qty) > 0.0001 || Math.abs(o.sellPrice - c.sellPrice) > 0.001 || (c.bundle && o.bundle && c.bundle.price !== o.bundle.price); });
   },
   _editBarHTML: () => {
     const E = SalesModule._edit;
@@ -738,7 +741,7 @@ const SalesModule = {
     const box = document.getElementById('pos_e_settle');
     if (box && box.innerHTML !== h) box.innerHTML = h;
     SalesModule._paintCustSum();
-    const nn = document.getElementById('pos_items_n'); if (nn) nn.textContent = SalesModule._editItems().length;
+    const nn = document.getElementById('pos_items_n'); if (nn) nn.textContent = SalesModule._rowsN();
   },
   saveInvoiceEdit: async () => {
     const E = SalesModule._edit; if (!E) return;
@@ -783,25 +786,32 @@ const SalesModule = {
     if (!force && key === SalesModule._sumKey && box.innerHTML) return;
     SalesModule._sumKey = key;
     box.innerHTML = SalesModule._custSumHTML(id);
-    const n = document.getElementById('pos_items_n'); if (n) n.textContent = SalesModule.cart.length;
+    const n = document.getElementById('pos_items_n'); if (n) n.textContent = SalesModule._rowsN();
   },
 
   /* ⚡ V19.1 + V19.5: سطور السلة من مكان واحد (الشكلين والتحديث السريع بيستخدموا نفس الدالة)
      V19.5: كل صنف ليه رقم (1، 2، 3...) • الأعمدة عرضها ثابت والأرقام تحت عناوينها بالظبط
      • ✏️ تعديل الكمية والسعر فى نفس السطر قبل ما الفاتورة تتحفظ */
   _editIdx: -1,
+  _rowsN: () => Bundles.view(SalesModule.cart.filter(c => !c._removed)).length,   // 🎁 الباكج سطر واحد
   _cartHeadHTML: () => `<colgroup><col class="pv-c-n"><col><col class="pv-c-q"><col class="pv-c-p"><col class="pv-c-t"><col class="pv-c-a"></colgroup>
-                <thead><tr><th>#</th><th class="r">الصنف • <span id="pos_items_n" class="keep">${SalesModule.cart.filter(c => !c._removed).length}</span> صنف</th><th>الكمية</th><th>السعر</th><th>الإجمالى</th><th class="hide-print"></th></tr></thead>`,
+                <thead><tr><th>#</th><th class="r">الصنف • <span id="pos_items_n" class="keep">${SalesModule._rowsN()}</span> صنف</th><th>الكمية</th><th>السعر</th><th>الإجمالى</th><th class="hide-print"></th></tr></thead>`,
   _cartRowsHTML: () => {
     const esc = (typeof _Sanitizer !== 'undefined' && _Sanitizer.esc) ? _Sanitizer.esc : UI.esc;
     const canPrice = (typeof Auth === 'undefined') || Auth.hasPerm('changePrice');
-    let h = '';
+    let h = '', no = 0;
+    const seen = new Set();
     SalesModule.cart.forEach((c, idx) => {
+      if (Bundles.isLine(c)) {   // 🎁 V20.6: الباكج سطر واحد وتحته أصنافه (من غير أسعارها)
+        if (!seen.has(c.bundle.k)) { seen.add(c.bundle.k); h += SalesModule._bundleRowHTML(c, idx, ++no, canPrice); }
+        return;
+      }
+      no++;
       const u = c.unit ? ` <span class="pv-u">${esc(c.unit)}</span>` : '';
       if (idx === SalesModule._editIdx) {
         const step = (typeof Units !== 'undefined' && Units.isWeighted(Core.get().inventory.find(i => i.id === c.id) || {})) ? '0.001' : SalesModule._qtyStep();
         h += `<tr class="pv-edit">
-        <td class="pv-n">${idx + 1}</td>
+        <td class="pv-n">${no}</td>
         <td class="r">${esc(c.name)}</td>
         <td><input type="number" id="pos_ed_qty" class="pv-ein keep" value="${c.qty}" min="0.001" step="${step}">${u}</td>
         <td><input type="number" id="pos_ed_price" class="pv-ein keep" value="${c.sellPrice}" min="0" step="0.01" ${canPrice ? '' : 'readonly title="تغيير السعر محتاج صلاحية تعديل السعر وقت البيع"'}></td>
@@ -814,7 +824,7 @@ const SalesModule = {
       const E = SalesModule._edit;
       if (E && c._removed) {
         h += `<tr class="pv-rm">
-        <td class="pv-n">${idx + 1}</td>
+        <td class="pv-n">${no}</td>
         <td class="r"><s>${esc(c.name)}</s> <span class="pv-tag pv-tag-rm">اتشال</span></td>
         <td><span class="keep">${UI.qty(c.qty)}</span>${u}</td>
         <td class="keep">${UI.cur(c.sellPrice)}</td>
@@ -827,7 +837,7 @@ const SalesModule = {
       const pCh = o && Math.abs(o.sellPrice - c.sellPrice) > 0.001, qCh = o && Math.abs(o.qty - c.qty) > 0.0001;
       const tag = E ? (!c._o ? '<span class="pv-tag pv-tag-new">جديد</span>' : pCh && qCh ? '<span class="pv-tag">اتعدّل</span>' : pCh ? '<span class="pv-tag">السعر اتعدّل</span>' : qCh ? '<span class="pv-tag">الكمية اتعدّلت</span>' : '') : '';
       h += `<tr${E && (pCh || qCh || !c._o) ? ' class="pv-chg"' : ''}>
-        <td class="pv-n">${idx + 1}</td>
+        <td class="pv-n">${no}</td>
         <td class="r">${esc(c.name)} ${tag}</td>
         <td>${qCh ? `<s class="pv-old">${UI.qty(o.qty)}</s> ` : ''}<span class="keep">${UI.qty(c.qty)}</span>${u}</td>
         <td>${pCh ? `<s class="pv-old">${UI.cur(o.sellPrice)}</s> ` : ''}<span class="keep">${UI.cur(c.sellPrice)}</span></td>
@@ -836,6 +846,63 @@ const SalesModule = {
       </tr>`;
     });
     return h || '<tr class="pv-empty"><td colspan="6">الفاتورة فاضية — امسح الباركود أو اكتب اسم الصنف</td></tr>';
+  },
+
+  /* ============================================================
+     🎁 V20.6: الباكج فى الفاتورة — سطر واحد بسعره على بعضه وتحته أصنافه
+     ============================================================ */
+  _bundleRowHTML: (c, idx, no, canPrice) => {
+    const esc = UI.esc, t = c.bundle, E = SalesModule._edit, G = Bundles.linesOf(SalesModule.cart, t.k);
+    const parts = `<div class="bn-parts">${G.map(l => `<span>${esc(l.name)} <b class="keep">${UI.qty(l.qty)}</b> ${esc(l.unit || '')}</span>`).join('')}</div>`;
+    const name = `${Bundles.ICON} <b>${esc(t.name)}</b>`, u = ` <span class="pv-u">${Bundles.UNIT}</span>`, tot = t.n * t.price;
+    if (idx === SalesModule._editIdx) return `<tr class="pv-edit bn-row">
+        <td class="pv-n">${no}</td><td class="r">${name}${parts}</td>
+        <td><input type="number" id="pos_ed_qty" class="pv-ein keep" value="${t.n}" min="1" step="1">${u}</td>
+        <td><input type="number" id="pos_ed_price" class="pv-ein keep" value="${t.price}" min="0" step="0.01" ${canPrice || !(t.base > 0) ? '' : 'readonly title="تغيير السعر محتاج صلاحية تعديل السعر وقت البيع"'}></td>
+        <td><b class="keep" id="pos_ed_tot">${UI.cur(tot)}</b></td>
+        <td class="hide-print"><button type="button" class="pv-ib cart-ok-btn" title="حفظ (Enter)">✔️</button><button type="button" class="pv-ib cart-no-btn" title="رجوع (Esc)">↩️</button></td></tr>`;
+    if (E && c._removed) return `<tr class="pv-rm bn-row"><td class="pv-n">${no}</td><td class="r"><s>${Bundles.ICON} ${esc(t.name)}</s> <span class="pv-tag pv-tag-rm">اتشال</span></td>
+        <td><span class="keep">${t.n}</span>${u}</td><td class="keep">${UI.cur(t.price)}</td><td><s class="keep">${UI.cur(tot)}</s></td>
+        <td class="hide-print"><button type="button" class="pv-ib cart-rm-btn" data-idx="${idx}" title="رجّعه للفاتورة">↩️ رجّع</button></td></tr>`;
+    const o = E && c._o ? (E.orig.get(InvoiceBook.key(c)) || {}).bundle : null;
+    const pCh = o && Math.abs(o.price - t.price) > 0.001, qCh = o && o.n !== t.n;
+    const tag = E ? (!c._o ? '<span class="pv-tag pv-tag-new">جديد</span>' : pCh && qCh ? '<span class="pv-tag">اتعدّل</span>' : pCh ? '<span class="pv-tag">السعر اتعدّل</span>' : qCh ? '<span class="pv-tag">الكمية اتعدّلت</span>' : '') : '';
+    return `<tr class="bn-row${E && (pCh || qCh || !c._o) ? ' pv-chg' : ''}"><td class="pv-n">${no}</td><td class="r">${name} ${tag}${parts}</td>
+        <td>${qCh ? `<s class="pv-old">${o.n}</s> ` : ''}<span class="keep">${t.n}</span>${u}</td>
+        <td>${pCh ? `<s class="pv-old">${UI.cur(o.price)}</s> ` : ''}<span class="keep">${UI.cur(t.price)}</span></td>
+        <td><b class="keep">${UI.cur(tot)}</b></td>
+        <td class="hide-print"><button type="button" class="pv-ib cart-ed-btn" data-idx="${idx}" title="تعديل الكمية أو السعر">✏️</button><button type="button" class="pv-ib cart-rm-btn" data-idx="${idx}" title="شيل الباكج">❌</button></td></tr>`;
+  },
+  /* فى تعديل فاتورة محفوظة: كميتها الأصلية طالعة من المخزن أصلاً ← بترجع للمتاح */
+  _origBase: () => {
+    const o = {}, E = SalesModule._edit;
+    if (E) E.orig.forEach(l => { o[l.id] = (o[l.id] || 0) + (l.qty || 0) * (l.factor || 1); });
+    return o;
+  },
+  /* اللى الفاتورة المفتوحة واخداه من الصنف (لوحده وجوه الباكجات) */
+  _usedBase: (id) => SalesModule.cart.reduce((a, c) => a + (c.id === id && !c._removed ? c.qty * (c.factor || 1) : 0), 0) - (SalesModule._origBase()[id] || 0),
+  _selBundle: () => { const v = document.getElementById('pos_item')?.value || ''; return v.startsWith('b:') ? Bundles.get(v.slice(2)) : null; },
+  /* سعر الباكج: تغييره بصلاحية تعديل السعر، وتحت أقل سعر ← كود المدير (نفس قواعد الصنف) */
+  _bundlePriceOk: async (b, name, price, base, was) => {
+    if (!(price > 0)) { UI.toast('❌ اكتب سعر الباكج', 'error'); return false; }
+    const from = was != null ? was : base;
+    if (from > 0 && Math.abs(price - from) > 0.001 && base > 0 && typeof Auth !== 'undefined' && !Auth.hasPerm('changePrice')) { UI.toast('🔒 تغيير السعر محتاج صلاحية "تعديل السعر وقت البيع"', 'error'); return false; }
+    const floor = b ? Bundles.floor(b) : 0;
+    if (floor > 0 && price < floor - 0.001 && !(was != null && Math.abs(price - was) < 0.001) && typeof Auth !== 'undefined' && Auth.gate && !(await Auth.gate(`بيع "${name}" بـ ${UI.cur(price)} — أقل من ${UI.cur(floor)}`))) return false;
+    return true;
+  },
+  addBundle: async (id, n, price) => {
+    const b = Bundles.get(id); if (!b || b.active === false || !Bundles.on()) return UI.toast('❌ الباكج مش متاح', 'error');
+    n = Math.floor(parseFloat(n) || 0); if (!(n > 0)) return UI.toast('❌ اكتب عدد الباكجات (عدد صحيح)', 'error');
+    price = Math.round((parseFloat(price) || 0) * 100) / 100;
+    const st = Bundles.stock(b, SalesModule.cart, SalesModule._origBase());
+    if (st.n < n) return UI.toast(`❌ الكمية مش كفاية! تقدر تبيع ${st.n} باكج بس — الناقص: ${st.short.join('، ')}`, 'error');
+    if (!(await SalesModule._bundlePriceOk(b, b.name, price, Bundles.priceOf(b)))) return;
+    const ex = SalesModule.cart.find(c => Bundles.isLine(c) && c.bundle.id === b.id && !c._removed && !c._o && Math.abs(c.bundle.price - price) < 0.001);
+    if (ex) Bundles.reprice(Bundles.linesOf(SalesModule.cart, ex.bundle.k), ex.bundle.n + n, price);
+    else SalesModule.cart.push(...Bundles.build(b, n, price));
+    UI.toast(`✅ ${b.name} ×${n}`, 'success');
+    return true;
   },
   _bindCart: () => {
     const tb = document.getElementById('pos_cart_body'); if (!tb) return;
@@ -880,6 +947,7 @@ const SalesModule = {
   saveEdit: async () => {
     const idx = SalesModule._editIdx;
     const line = SalesModule.cart[idx]; if (!line) return SalesModule.cancelEdit();
+    if (Bundles.isLine(line)) return SalesModule._saveBundleEdit(line);   // 🎁 V20.6
     const qEl = document.getElementById('pos_ed_qty'), pEl = document.getElementById('pos_ed_price');
     if (qEl && String(qEl.value).trim() === '') qEl.value = line.qty;
     const q = SalesModule._readQtyFor(line.id, 'pos_ed_qty');
@@ -890,8 +958,8 @@ const SalesModule = {
     const S = Core.get();
     const item = S.inventory.find(i => i.id === line.id);
     if (item) {
-      const others = SalesModule.cart.reduce((a, c, i) => a + (i !== idx && c.id === line.id ? c.qty * (c.factor || 1) : 0), 0);
-      if (item.qty < others + q * (line.factor || 1) - 0.0001)
+      const others = SalesModule.cart.reduce((a, c, i) => a + (i !== idx && c.id === line.id && !c._removed ? c.qty * (c.factor || 1) : 0), 0);
+      if (item.qty + (SalesModule._origBase()[item.id] || 0) < others + q * (line.factor || 1) - 0.0001)
         return UI.toast(`❌ الكمية مش كفاية! المتاح: ${(typeof Units !== 'undefined') ? Units.fmtQty(item) : UI.qty(item.qty)}`, 'error');
       if (Math.abs(p - line.sellPrice) > 0.001) {
         if (typeof Auth !== 'undefined' && !Auth.hasPerm('changePrice') && !item.openPrice) return UI.toast('🔒 تغيير السعر محتاج صلاحية "تعديل السعر وقت البيع"', 'error');
@@ -908,6 +976,22 @@ const SalesModule = {
     SalesModule._editIdx = -1;
     SalesModule._cartRefresh(true);
     UI.toast(`✏️ ${line.name}: ${was !== q ? `${UI.qty(was)} ← ${UI.qty(q)}` : 'اتعدّل'}`, 'success');
+    SalesModule._toBarcode();
+  },
+
+  _saveBundleEdit: async (line) => {
+    const t = line.bundle, G = Bundles.linesOf(SalesModule.cart, t.k), S = Core.get();
+    const n = Math.floor(parseFloat(document.getElementById('pos_ed_qty')?.value) || 0), price = Math.round((parseFloat(document.getElementById('pos_ed_price')?.value) || 0) * 100) / 100;
+    if (!(n > 0)) return UI.toast('❌ عدد الباكجات لازم يكون 1 أو أكتر — لو عايز تشيله دوس ❌', 'error');
+    const others = {}, mine = {}, orig = SalesModule._origBase();
+    SalesModule.cart.forEach(c => { if (!c._removed && !G.includes(c)) others[c.id] = (others[c.id] || 0) + c.qty * (c.factor || 1); });
+    G.forEach(l => { mine[l.id] = (mine[l.id] || 0) + l.bundle.per * n * (l.factor || 1); });
+    for (const l of G) { const it = S.inventory.find(i => i.id === l.id); if (it && it.qty + (orig[l.id] || 0) < (others[l.id] || 0) + mine[l.id] - 0.0001) return UI.toast(`❌ "${it.name}" مش كفاية! المتاح: ${Units.fmtQty(it)}`, 'error'); }
+    if (!(await SalesModule._bundlePriceOk(Bundles.get(t.id), t.name, price, t.base || 0, t.price))) return;
+    Bundles.reprice(G, n, price);
+    SalesModule._editIdx = -1;
+    SalesModule._cartRefresh(true);
+    UI.toast(`✏️ ${t.name}: اتعدّل`, 'success');
     SalesModule._toBarcode();
   },
 
@@ -1063,12 +1147,28 @@ const SalesModule = {
     const us = document.getElementById('pos_unit');
     const pi = document.getElementById('pos_price');
     const wbar = document.getElementById('pos_weight_bar');
+    const bn = SalesModule._selBundle();
+    if (bn) {   // 🎁 V20.6: اختار باكج ← سعره على بعضه، وتحته أصنافه بس
+      if (wrap) wrap.style.display = 'none';
+      if (wbar) wbar.style.display = 'none';
+      const open = bn.mode === 'open', can = open || Auth.hasPerm('changePrice');
+      if (pi) { pi.value = open ? '' : Bundles.priceOf(bn); pi.placeholder = open ? '✍️ اكتب السعر' : ''; pi.readOnly = !can; pi.title = can ? '' : 'تغيير السعر محتاج صلاحية "تعديل السعر وقت البيع"'; }
+      const qe = document.getElementById('pos_qty'); if (qe) qe.step = '1';
+      const box = document.getElementById('pos_multi'), st = Bundles.stock(bn, SalesModule.cart, SalesModule._origBase());
+      if (box) {
+        box.style.display = '';
+        box.innerHTML = `<div class="bn-pick"><div class="bn-pick-t">${Bundles.ICON} <b>${UI.esc(bn.name)}</b> <span class="${st.n > 0 ? 'bn-ok' : 'bn-no'}">${st.n > 0 ? `تقدر تبيع منه <b class="keep">${st.n}</b>` : `ناقص: ${UI.esc(st.short.join('، '))}`}</span></div>
+          <div class="bn-chips">${Bundles.parts(bn).map(p => `<span><b class="keep">${UI.qty(p.per)}</b> ${UI.esc(p.unit)} ${UI.esc(p.name)}</span>`).join('')}</div></div>`;
+      }
+      return;
+    }
     if (!item || typeof Units === 'undefined') {
       const opt = sel.options[sel.selectedIndex];
       const price = opt ? parseFloat(opt.getAttribute('data-price') || 0) : 0;
       if (pi && price > 0) pi.value = price;
       if (wrap) wrap.style.display = 'none';
       if (wbar) wbar.style.display = 'none';
+      SalesModule._multiPaint(null);
       return;
     }
     const list = Units.list(item);
@@ -1135,6 +1235,15 @@ const SalesModule = {
     const hit = (typeof Units !== 'undefined') ? Units.byBarcode(code) : null;
     const S = Core.get();
     const it = hit ? hit.item : S.inventory.find(i => i.barcode && i.barcode === code);
+    const bn = it ? null : Bundles.byBarcode(code);   // 🎁 V20.6: باركود الباكج
+    if (bn) {
+      if (bn.mode === 'open') {
+        const sel = document.getElementById('pos_item'); if (sel) { sel.value = 'b:' + bn.id; SalesModule.fillPrice(); }
+        document.getElementById('pos_price')?.focus();
+        return UI.toast(`🔓 ${bn.name} — اكتب السعر ودوس إضافة`, 'info');
+      }
+      return SalesModule.addBundle(bn.id, 1, Bundles.priceOf(bn)).then(ok => { if (ok === true) SalesModule._cartRefresh(); document.getElementById('pos_barcode')?.focus(); });
+    }
     if (!it) return UI.toast('❌ لا يوجد منتج بهذا الباركود', 'error');
     const unit = hit ? hit.unit : { key: 'base', name: 'قطعة', factor: 1, price: it.sellPrice || 0 };
     if (it.openPrice) {
@@ -1145,9 +1254,9 @@ const SalesModule = {
       return UI.toast(`🔓 ${it.name} — اكتب السعر ودوس إضافة`, 'info');
     }
     const needBase = unit.factor;
-    const inCartBase = SalesModule.cart.filter(c => c.id === it.id).reduce((a, c) => a + c.qty * (c.factor || 1), 0);
+    const inCartBase = SalesModule._usedBase(it.id);
     if (it.qty < inCartBase + needBase - 0.0001) return UI.toast('❌ الكمية لا تكفي', 'error');
-    const exist = SalesModule.cart.find(c => c.id === it.id && (c.unitKey || 'base') === unit.key && c.sellPrice === unit.price);
+    const exist = SalesModule.cart.find(c => !c.bundle && !c._removed && c.id === it.id && (c.unitKey || 'base') === unit.key && c.sellPrice === unit.price);
     if (exist) exist.qty += 1;
     else SalesModule.cart.push({ id: it.id, name: it.name, qty: 1, sellPrice: unit.price, buyPrice: Units.costOf(it, unit),
                                  unit: unit.name, unitKey: unit.key, factor: unit.factor });
@@ -1157,6 +1266,13 @@ const SalesModule = {
   },
 
   add: async () => {
+    const bn = SalesModule._selBundle();
+    if (bn) {   // 🎁 V20.6
+      const q0 = document.getElementById('pos_qty')?.value;
+      if ((await SalesModule.addBundle(bn.id, String(q0 || '').trim() === '' ? 1 : q0, document.getElementById('pos_price')?.value)) !== true) return;
+      SalesModule.renderPOS(); SalesModule.calc();
+      return;
+    }
     const id = parseInt(document.getElementById('pos_item')?.value);
     // 📦 كذا وحدة مرة واحدة (كرتونتين + 3 علب)
     const multi = SalesModule._multiRead();
@@ -1165,10 +1281,10 @@ const SalesModule = {
       if (!it) return UI.toast('❌ الصنف غير موجود', 'error');
       const lines = multi.map(x => ({ u: Units.find(it, x.key), q: x.q }));
       const need = lines.reduce((a, l) => a + l.q * (l.u.factor || 1), 0);
-      const inCart = SalesModule.cart.filter(c => c.id === id).reduce((a, c) => a + c.qty * (c.factor || 1), 0);
+      const inCart = SalesModule._usedBase(id);
       if (it.qty < inCart + need - 0.0001) return UI.toast(`❌ الكمية مش كفاية! المتاح: ${Units.fmtQty(it)}`, 'error');
       lines.forEach(({ u, q }) => {
-        const ex = SalesModule.cart.find(c => c.id === id && (c.unitKey || 'base') === u.key && c.sellPrice === u.price);
+        const ex = SalesModule.cart.find(c => !c.bundle && !c._removed && c.id === id && (c.unitKey || 'base') === u.key && c.sellPrice === u.price);
         if (ex) ex.qty = Math.round((ex.qty + q) * 1000) / 1000;
         else SalesModule.cart.push({ id, name: it.name, qty: q, sellPrice: u.price, buyPrice: Units.costOf(it, u), unit: u.name, unitKey: u.key, factor: u.factor || 1 });
       });
@@ -1190,7 +1306,7 @@ const SalesModule = {
     const unit = (typeof Units !== 'undefined') ? Units.find(item, document.getElementById('pos_unit')?.value || 'base')
                                                  : { key: 'base', name: '', factor: 1 };
     const needBase = q * (unit.factor || 1);
-    const inCartBase = SalesModule.cart.filter(c => c.id === id).reduce((s2, c) => s2 + c.qty * (c.factor || 1), 0);
+    const inCartBase = SalesModule._usedBase(id);
     if (item.qty < inCartBase + needBase - 0.0001) {
       return UI.toast(`❌ الكمية مش كفاية! المتاح: ${(typeof Units !== 'undefined') ? Units.fmtQty(item) : UI.qty(item.qty)}`, 'error');
     }
@@ -1221,7 +1337,12 @@ const SalesModule = {
   rm: (i) => {
     if (!(i >= 0 && i < SalesModule.cart.length)) return;
     const c = SalesModule.cart[i];
-    if (SalesModule._edit && c._o) c._removed = !c._removed;   // ✏️ V19.6: سطر من الفاتورة الأصلية ← يتشطّب (وينفع يرجع)
+    if (Bundles.isLine(c)) {   // 🎁 V20.6: الباكج بيتشال ويرجع كله مع بعضه
+      const G = Bundles.linesOf(SalesModule.cart, c.bundle.k), on = !c._removed;
+      if (SalesModule._edit && c._o) G.forEach(l => { l._removed = on; });
+      else SalesModule.cart = SalesModule.cart.filter(l => !G.includes(l));
+    }
+    else if (SalesModule._edit && c._o) c._removed = !c._removed;   // ✏️ V19.6: سطر من الفاتورة الأصلية ← يتشطّب (وينفع يرجع)
     else SalesModule.cart.splice(i, 1);
     SalesModule._editIdx = -1; SalesModule._cartRefresh(true);
   },
@@ -1277,7 +1398,7 @@ const SalesModule = {
 
   calc: () => {
     if (SalesModule._edit) return SalesModule._calcEdit();   // ✏️ V19.6: شاشة تعديل فاتورة
-    const invTot = SalesModule.cart.reduce((a, c) => a + (c.qty * c.sellPrice), 0);
+    const invTot = Bundles.total(SalesModule.cart);
     const sel = document.getElementById('pos_cust');
     const oldDebt = SalesModule._custBal();   // 🔒 V19.9 (P2-3): من المصدر لحظتها — مش من الصفحة
     const grand = invTot + oldDebt;
@@ -1310,7 +1431,7 @@ const SalesModule = {
     else if (row) row.style.display = (rem > 0.01 && custId > 0 && invTot > 0) ? '' : 'none';
     SalesModule._feeHint();
     SalesModule._paintCustSum();
-    const nn = document.getElementById('pos_items_n'); if (nn) nn.textContent = SalesModule.cart.length;
+    const nn = document.getElementById('pos_items_n'); if (nn) nn.textContent = SalesModule._rowsN();
   },
 
   /* 💸 V10: رسوم المحفظة — العميل يحوّل كام؟ أو هيتخصم منك كام وانت بتسحب؟ */
@@ -1373,7 +1494,7 @@ const SalesModule = {
   _dueDate: '',
 
   _grand: () => {
-    const invTot = SalesModule.cart.reduce((a, c) => a + (c.qty * c.sellPrice), 0);
+    const invTot = Bundles.total(SalesModule.cart);
     const sel = document.getElementById('pos_cust');
     const oldDebt = SalesModule._custBal();   // 🔒 V19.9 (P2-3): من المصدر لحظتها — مش من الصفحة
     return invTot + oldDebt;
@@ -1388,7 +1509,7 @@ const SalesModule = {
   _creditChecks: async () => {
     const S = Core.get();
     const custId = parseInt(document.getElementById('pos_cust')?.value) || 0;
-    const invTot = SalesModule.cart.reduce((a, c) => a + (c.qty * c.sellPrice), 0);
+    const invTot = Bundles.total(SalesModule.cart);
     let paid = Math.max(0, parseFloat(document.getElementById('pos_paid')?.value) || 0);
     if (SalesModule._splitMode) paid = SalesModule.collectPayLines(0).reduce((a, l) => a + l.amount, 0);
     const grand = SalesModule._grand();
@@ -1439,7 +1560,7 @@ const SalesModule = {
     if (!cart.length) return { ok: false, msg: '❌ الفاتورة فارغة!' };
     let paid = Math.max(0, parseFloat(opts.paid) || 0);
     const payLines = (opts.payLines || []).map(l => ({ ...l }));
-    const invTot = cart.reduce((a, c) => a + (c.qty * c.sellPrice), 0);
+    const invTot = Bundles.total(cart);   // 🎁 V20.6: مجموع سطور الباكج = سعره بالقرش
     const oldDebt = custId > 0 && typeof Balances !== 'undefined' ? Balances.of(custId) : 0;   // 🔒 V19.9 (P2-3): من المصدر لحظتها
     const grand = invTot + oldDebt;
 
@@ -1572,8 +1693,8 @@ const SalesModule = {
     if (!inv) return;
     const esc = _Sanitizer.esc;
     let rows = '';
-    (inv.items || []).forEach((it, i) => {
-      rows += `<tr><td style="padding:6px;border:1px solid #ddd;text-align:center;">${i+1}</td><td style="padding:6px;border:1px solid #ddd;">${esc(it.name)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.qty(it.qty)}${it.unit ? ' ' + UI.esc(it.unit) : ''}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.cur(it.sellPrice)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;font-weight:700;">${UI.cur(it.qty*it.sellPrice)}</td></tr>`;
+    Bundles.view(inv.items).forEach((it, i) => {
+      rows += `<tr><td style="padding:6px;border:1px solid #ddd;text-align:center;">${i+1}</td><td style="padding:6px;border:1px solid #ddd;">${esc(it.name)}${Bundles.subHTML(it)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.qty(it.qty)}${it.unit ? ' ' + UI.esc(it.unit) : ''}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.cur(it.sellPrice)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;font-weight:700;">${UI.cur(it.qty*it.sellPrice)}</td></tr>`;
     });
     const old = document.getElementById('invoicePreviewModal');
     if (old) old.remove();
@@ -1581,14 +1702,9 @@ const SalesModule = {
     modal.id = 'invoicePreviewModal';
     modal.className = 'modal-overlay';
     modal.style.zIndex = '99999';
-    modal.innerHTML = `<div class="login-card" style="max-width:640px;text-align:right;max-height:92vh;overflow-y:auto;"><div style="text-align:center;border-bottom:3px solid #FF6B35;padding-bottom:12px;margin-bottom:14px;"><div style="font-size:24px;font-weight:900;color:#FF6B35;">${esc(S.settings.showroomName)}</div><div style="font-size:18px;font-weight:900;margin-top:8px;padding:6px;border-radius:6px;background:#FFF3E0;">🧾 فاتورة #${inv.id}</div></div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:12px;"><div><strong>العميل:</strong> ${esc(inv.customerName)}</div><div><strong>التاريخ:</strong> ${UI.dateTime(inv.date)}</div></div><table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:13px;"><thead><tr style="background:#FF6B35;color:white;"><th style="padding:8px;">#</th><th style="padding:8px;">الصنف</th><th style="padding:8px;">الكمية</th><th style="padding:8px;">السعر</th><th style="padding:8px;">الإجمالي</th></tr></thead><tbody>${rows}</tbody></table><div style="background:#f9fafb;padding:12px;border-radius:8px;margin-bottom:16px;"><div style="display:flex;justify-content:space-between;padding:3px 0;"><span>الإجمالي:</span><strong>${UI.cur(inv.total)}</strong></div>${(inv.oldDebt||0)>0?`<div style="display:flex;justify-content:space-between;padding:3px 0;color:#dc2626;"><span>دين سابق:</span><strong>${UI.cur(inv.oldDebt)}</strong></div>`:''}<div style="display:flex;justify-content:space-between;padding:3px 0;color:#16a34a;"><span>المدفوع:</span><strong>${UI.cur(inv.paid)}</strong></div>${(inv.payments && inv.payments.length) ? `<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px;color:#475569;"><span>💳 طريقة الدفع:</span><strong>${PayMethods.describePayments(inv.payments)}</strong></div>` : ''}<div style="display:flex;justify-content:space-between;padding:8px 0;border-top:2px solid #FF6B35;margin-top:6px;font-size:16px;font-weight:900;color:#dc2626;"><span>باقى الفاتورة دى:</span><strong>${UI.cur(InvoiceBook.remaining(inv.id))}</strong></div>${inv.customerId > 0 ? `<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13px;color:#475569;"><span>رصيد الحساب كله:</span><strong>${(() => { const b = Balances.of(inv.customerId); return b > 0.01 ? 'متبقى عليه ' + UI.cur(b) : b < -0.01 ? 'له عندنا ' + UI.cur(-b) : 'خالص'; })()}</strong></div>` : ''}</div><button id="preview_print_btn" class="btn btn-primary w-full mb-2">🖨️ طباعة</button><button id="preview_pdf_btn" class="btn btn-secondary w-full mb-2" onclick="InvoiceSend.pdf(${inv.id})">📄 احفظها PDF</button><button id="preview_wa_btn" class="btn w-full mb-2" style="background:#25D366;color:white;border:none;font-weight:800;">📲 إرسال الفاتورة واتساب</button><button id="preview_close_btn" class="btn btn-secondary w-full">إغلاق</button></div>`;
+    modal.innerHTML = `<div class="login-card" style="max-width:640px;text-align:right;max-height:92vh;overflow-y:auto;"><div style="text-align:center;border-bottom:3px solid #FF6B35;padding-bottom:12px;margin-bottom:14px;"><div style="font-size:24px;font-weight:900;color:#FF6B35;">${esc(S.settings.showroomName)}</div><div style="font-size:18px;font-weight:900;margin-top:8px;padding:6px;border-radius:6px;background:#FFF3E0;">🧾 فاتورة #${inv.id}</div></div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:12px;"><div><strong>العميل:</strong> ${esc(inv.customerName)}</div><div><strong>التاريخ:</strong> ${UI.dateTime(inv.date)}</div></div><table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:13px;"><thead><tr style="background:#FF6B35;color:white;"><th style="padding:8px;">#</th><th style="padding:8px;">الصنف</th><th style="padding:8px;">الكمية</th><th style="padding:8px;">السعر</th><th style="padding:8px;">الإجمالي</th></tr></thead><tbody>${rows}</tbody></table><div style="background:#f9fafb;padding:12px;border-radius:8px;margin-bottom:16px;"><div style="display:flex;justify-content:space-between;padding:3px 0;"><span>الإجمالي:</span><strong>${UI.cur(inv.total)}</strong></div>${(inv.oldDebt||0)>0?`<div style="display:flex;justify-content:space-between;padding:3px 0;color:#dc2626;"><span>دين سابق:</span><strong>${UI.cur(inv.oldDebt)}</strong></div>`:''}<div style="display:flex;justify-content:space-between;padding:3px 0;color:#16a34a;"><span>المدفوع:</span><strong>${UI.cur(inv.paid)}</strong></div>${(inv.payments && inv.payments.length) ? `<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px;color:#475569;"><span>💳 طريقة الدفع:</span><strong>${PayMethods.describePayments(inv.payments)}</strong></div>` : ''}<div style="display:flex;justify-content:space-between;padding:8px 0;border-top:2px solid #FF6B35;margin-top:6px;font-size:16px;font-weight:900;color:#dc2626;"><span>باقى الفاتورة دى:</span><strong>${UI.cur(InvoiceBook.remaining(inv.id))}</strong></div>${inv.customerId > 0 ? `<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13px;color:#475569;"><span>رصيد الحساب كله:</span><strong>${(() => { const b = Balances.of(inv.customerId); return b > 0.01 ? 'متبقى عليه ' + UI.cur(b) : b < -0.01 ? 'له عندنا ' + UI.cur(-b) : 'خالص'; })()}</strong></div>` : ''}</div><button id="preview_print_btn" class="btn btn-primary w-full mb-2">🖨️ طباعة</button><button id="preview_pdf_btn" class="btn btn-secondary w-full mb-2" onclick="InvoiceSend.pdf(${inv.id})">💾 احفظها على الجهاز (PDF)</button><div><div id="preview_wa_btn">${SendKit.btns({ fn: 'SalesModule.waInvoice', args: inv.id, doc: 'invoice', cid: inv.customerId, label: '📲 ابعت الفاتورة للعميل على الواتساب:' })}</div><button id="preview_close_btn" class="btn btn-secondary w-full">إغلاق</button></div></div>`;
     document.body.appendChild(modal);
     document.getElementById('preview_print_btn').onclick = () => Print.invoice(Core.get().invoices.find(v=>v.id===invId));
-    // 📲 زرار الواتساب — يفتح نافذة الخيارات الاحترافية (مع الفاتورة الحالية)
-    const waBtn = document.getElementById('preview_wa_btn');
-    if (waBtn) {
-      waBtn.onclick = () => SalesModule.waInvoice(inv.id);
-    }
     document.getElementById('preview_close_btn').onclick = () => modal.remove();
   },
 
@@ -1596,29 +1712,14 @@ const SalesModule = {
      📲 waInvoice — إرسال الفاتورة للعميل (نقطة واحدة لكل الشاشات)
      ============================================================ */
   waInvoice: (invId, format) => {
-    // 🧾 V19.8: كلام أو PDF حسب الإعداد — كل الشاشات بتعدّى من هنا
-    if (typeof InvoiceSend !== 'undefined') return InvoiceSend.send(invId, format);
-    const inv = InvoiceBook.view(Core.get().invoices.find(v => v.id === invId));   // ✏️ V19.6
-    if (!inv) return UI.toast('الفاتورة مش موجودة', 'error');
-    const S = Core.get();
-    const cust = S.customers.find(c => c.id === inv.customerId);
-    const text = (typeof InvoiceTemplate !== 'undefined')
-      ? InvoiceTemplate.render(inv) : WhatsApp.buildInvoiceText(inv);
-
-    // 📲 مسار واحد لكل الإرسال: waSend بيقرر الجسر ولا الاحتياطى
-    if (cust && cust.phone) {
-      return UI.waSend(cust.phone, text, {
-        label: `فاتورة #${inv.id} — ${cust.name}`, refType: 'invoice', refId: inv.id
-      });
-    }
-    UI.waMenu(inv.customerId || 0, { invoice: inv });
+    return InvoiceSend.send(invId, format);   // 📨 V20.6: رسالة نصية أو PDF — كل الشاشات بتعدّى من هنا
   },
 
   /* ============================================================
      📲 waReturn — إيصال المرتجع (نقطة واحدة لكل الزراير)
      القالب من الإعدادات • مرتجع التبديل ← رسالة التبديل
      ============================================================ */
-  waReturn: (retId) => {
+  waReturn: (retId, format) => {
     const S = Core.get();
     const r = (S.returns || []).find(x => x.id === retId);
     if (!r) return UI.toast('المرتجع مش موجود', 'error');
@@ -1628,15 +1729,13 @@ const SalesModule = {
     const x = r.exchangeId && typeof Exchange !== 'undefined' ? Exchange.all().find(e => e.id === r.exchangeId) : null;
     const text = x ? ExchangeTemplate.render(x, null, { hideBalance }) : ReturnTemplate.render(r, null, { hideBalance });
     const name = r.customerName || (cust ? cust.name : 'عميل');
-    const opts = { label: `${x ? `تبديل #${x.id}` : `مرتجع #${r.id}`} — ${name}`, name, customerId: r.customerId || null,
-      refType: x ? 'exchange' : 'return', refId: x ? x.id : r.id };
-    if (cust && cust.phone) return UI.waSend(cust.phone, text, opts);
-    UI.whatsappPreview('', text, name, opts);
+    return SendKit.send({ doc: { kind: x ? 'exchange' : 'return', id: x ? x.id : r.id }, text, phone: (cust && cust.phone) || '', name, customerId: r.customerId || null, format,
+      label: `${x ? `تبديل #${x.id}` : `مرتجع #${r.id}`} — ${name}`, refType: x ? 'exchange' : 'return', refId: x ? x.id : r.id });
   },
 
   _offerWhatsApp: (invObj, cust) => {
     if (!cust || !cust.phone) return;
-    const itemsTxt = (invObj.items||[]).map(c=>`• ${c.name} ×${UI.qty(c.qty)} = ${UI.cur(c.qty*c.sellPrice)}`).join('\n');
+    const itemsTxt = Bundles.view(invObj.items).map(c=>`• ${Bundles.label(c)} ×${UI.qty(c.qty)} = ${UI.cur(c.qty*c.sellPrice)}`).join('\n');
     const S = Core.get();
     const tpl = S.settings.messages?.salesInvoiceReceipt || `عزيزي {{name}}،\nفاتورة #{{invoiceId}}\n{{items}}\nالإجمالي: {{total}}\nالمدفوع: {{paid}}\nالمتبقي: {{remaining}}`;
     const msg = UI.fillTemplate(tpl, { name:cust.name, invoiceId:invObj.id, items:itemsTxt, total:UI.cur(invObj.total), paid:UI.cur(invObj.paid), remaining:UI.cur(InvoiceBook.remaining(invObj.id)), showroom:S.settings.showroomName });
@@ -1773,10 +1872,9 @@ const SalesModule = {
             <td><div style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center;">
               <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="معاينة"
                       onclick="SalesModule.findPreview(${v.id})">👁️</button>
-              <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="احفظها PDF"
-                      onclick="InvoiceSend.pdf(${v.id})">📄 PDF</button>
-              <button class="btn btn-sm" style="padding:4px 8px;background:#25D366;color:#fff;border:none;" title="ابعتها واتساب"
-                      onclick="SalesModule.waInvoice(${v.id})">📲 واتساب</button>
+              <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="احفظها على الجهاز (PDF)"
+                      onclick="InvoiceSend.pdf(${v.id})">💾</button>
+              ${SendKit.btns({ fn: 'SalesModule.waInvoice', args: v.id, doc: 'invoice', cid: v.customerId, small: true })}
               ${Auth.hasPerm('returns') ? `
                 <button class="btn btn-sm" style="padding:4px 9px;background:#E03131;color:#fff;border:none;font-weight:800;"
                         onclick="SalesModule.findReturn(${v.id})">↩️ مرتجع</button>` : ''}
@@ -2066,6 +2164,34 @@ const SalesModule = {
   _retMode: 'free',      // 'free' حر | 'invoice' بفاتورة
   _retInvoice: null,     // الفاتورة المختارة (في وضع بفاتورة)
 
+  /* 🎁 V20.6: صفوف سلة المرتجع — صنف (برقم سطره فى الفاتورة)، أو باكج كامل { bundleKey, qty: كام باكج } */
+  _retLocked: (it) => !!(it._fromInv && !it._priceOk && !it._free),
+  _retFind: (invId, ln) => SalesModule._retCart.find(x => x._fromInv === invId && x.ln === ln && !x.bundleKey),
+  _retSum: () => Math.round(SalesModule._retCart.reduce((a, x) => a + x.qty * x.returnPrice, 0) * 100) / 100,
+  /* الفاضل من تمن الباكج بعد اللى اتردّ منه واللى فى السلة (غير الصف ده) */
+  _retBundleLeft: (invId, k, except) => {
+    const g = InvoiceBook.bundlesOf(invId).find(x => x.k === k); if (!g) return 0;
+    const mine = SalesModule._retCart.reduce((a, x) => a + (x !== except && x._fromInv === invId && (x.bundleKey === k || x._k === k) ? x.qty * x.returnPrice : 0), 0);
+    return Math.max(0, Math.round((g.value - g.refunded - mine) * 100) / 100);
+  },
+  /* صف مرتجع لسطر من الفاتورة: السعر المقترح = سعره فيها (أو نصيبه من الباكج، وماينفعش يعدّى الفاضل من تمنه) */
+  _retRowOf: (inv, it, left) => {
+    const row = { id: it.id, name: it.name, qty: left, returnPrice: it.sellPrice, sellPrice: it.sellPrice, buyPrice: it.buyPrice || 0,
+      _fromInv: inv.id, _maxQty: left, unit: it.unit || '', factor: it.factor || 1, ln: it.ln };
+    if (Bundles.isLine(it)) {
+      const room = SalesModule._retBundleLeft(inv.id, it.bundle.k, null);
+      if (left * it.sellPrice > room + 0.005) row.returnPrice = Math.floor(room / left * 100) / 100;
+      Object.assign(row, { _k: it.bundle.k, fromBundle: it.bundle.name, _free: Bundles.freePrice(), _sug: row.returnPrice });
+    }
+    return row;
+  },
+  /* السطر الصغير تحت صف راجع من باكج: عشان اللى شغال يبقى عارف */
+  _retHint: (it) => {
+    const k = it.bundleKey || it._k; if (!k) return '';
+    const left = SalesModule._retBundleLeft(it._fromInv, k, it);
+    return `<div class="bn-sub">${it.bundleKey ? UI.esc(it._parts || '') : `🎁 من ${UI.esc(it.fromBundle)} • نصيبه منه ${UI.cur(it._sug)}`} • يترد لحد <b>${UI.cur(left)}</b></div>`;
+  },
+
   renderReturns: () => {
     const S = Core.get();
     const isFree = SalesModule._retMode === 'free';
@@ -2091,14 +2217,14 @@ const SalesModule = {
        الكتابة تكون خلصت أصلاً. */
     const cartRows = SalesModule._retCart.map((it, i) => `
       <tr>
-        <td style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${UI.esc(it.name)}">${UI.esc(it.name)}</td>
+        <td style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${UI.esc(it.name)}">${UI.esc(it.name)}${SalesModule._retHint(it)}</td>
         <td style="text-align:center;">${UI.qty(it.qty)}${it.unit ? ' ' + UI.esc(it.unit) : ''}</td>
         <td style="text-align:center;">
           <input type="number" class="form-input form-input-sm"
-                 id="retcart_price_${i}" style="width:92px;font-size:12px;text-align:center;padding:5px 6px;${it._fromInv && !it._priceOk ? 'background:var(--bg-elevated);' : ''}"
-                 value="${it.returnPrice}" min="0" step="0.01" ${it._fromInv && !it._priceOk ? 'readonly title="سعر الترجيع = سعره فى الفاتورة — تغييره محتاج كود المدير"' : ''}
+                 id="retcart_price_${i}" style="width:92px;font-size:12px;text-align:center;padding:5px 6px;${SalesModule._retLocked(it) ? 'background:var(--bg-elevated);' : ''}"
+                 value="${Math.round(it.returnPrice * 100) / 100}" min="0" step="0.01" ${SalesModule._retLocked(it) ? 'readonly title="سعر الترجيع = سعره فى الفاتورة — تغييره محتاج كود المدير"' : ''}
                  oninput="SalesModule.retCartPrice(${i}, this.value)"
-                 onfocus="this.select()">${it._fromInv && !it._priceOk ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:3px 6px;" onclick="SalesModule.retUnlockPrice(${i})">🔒</button>` : ''}
+                 onfocus="this.select()">${SalesModule._retLocked(it) ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:3px 6px;" onclick="SalesModule.retUnlockPrice(${i})">🔒</button>` : ''}
         </td>
         <td style="text-align:center;font-weight:800;color:#dc2626;" id="retcart_line_${i}">${UI.cur(it.qty * it.returnPrice)}</td>
         <td style="text-align:center;">
@@ -2114,7 +2240,7 @@ const SalesModule = {
         ? '<span class="badge" style="background:#dbeafe;color:#1e40af;font-size:10px;">💵 خصم من الدين</span>'
         : r.mode === 'exchange' ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;font-size:10px;">🔄 تبديل</span>'
         : `<span class="badge" style="background:#fef3c7;color:#92400e;font-size:10px;">💰 رد ${UI.esc(r.refundMethod === 'external' ? 'خارجى' : PayMethods.shortName(r.refundMethod || 'cash'))}</span>`;
-      const itemsTxt = (r.items || []).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
+      const itemsTxt = Bundles.view(r.items).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
       logRows += `<tr>
         <td><strong>#${r.id}</strong></td>
         <td style="font-size:11px;">${itemsTxt}</td>
@@ -2305,7 +2431,7 @@ const SalesModule = {
     const inCart = SalesModule._retCart.filter(x => x._fromInv === inv.id).length;
     return `
       <div class="p-2 rounded mb-2" style="background:#eff6ff;border-right:4px solid #2563EB;">
-        <div style="font-size:13px;font-weight:800;">🧾 فاتورة #${inv.id} — ${UI.esc(inv.customerName || 'عميل نقدي')} (${(inv.items || []).length} صنف)</div>
+        <div style="font-size:13px;font-weight:800;">🧾 فاتورة #${inv.id} — ${UI.esc(inv.customerName || 'عميل نقدي')} (${Bundles.view(inv.items).length} صنف)</div>
         <div style="font-size:11px;color:var(--text-secondary);">التاريخ: ${UI.dateTime(inv.date)} | الإجمالي: ${UI.cur(inv.total)}</div>
         ${inCart ? `<div style="font-size:11px;color:var(--green);font-weight:800;margin-top:3px;">✅ ${inCart} صنف مضاف للمرتجع</div>` : ''}
       </div>
@@ -2313,8 +2439,7 @@ const SalesModule = {
               onclick="SalesModule.retOpenPicker()">🖥️ افتح شاشة الإرجاع</button>
       <div class="flex gap-2 mt-2">
         <button class="btn btn-secondary btn-sm" style="flex:1;" onclick="SalesModule.retClearInvoice()">🔙 فاتورة تانية</button>
-        <button class="btn btn-sm" style="flex:1;background:#25D366;color:#fff;border:none;"
-                onclick="SalesModule.waInvoice(${inv.id})">📲 إرسال الفاتورة</button>
+        ${SendKit.btns({ fn: 'SalesModule.waInvoice', args: inv.id, doc: 'invoice', cid: inv.customerId, small: true })}
       </div>`;
   },
 
@@ -2393,31 +2518,38 @@ const SalesModule = {
     const box = document.getElementById('retPickItems');
     if (!inv || !box) return;
 
-    const retBefore = InvoiceBook.returned(inv.id);   // 🔒 V19.6: اللى اترجع قبل كده (مرتجع + تبديل)
-    box.innerHTML = (inv.items || []).map((it, i) => {
-      const inCart = SalesModule._retCart.find(x => x.id === it.id && x._fromInv === inv.id);
-      const was = retBefore[`${it.id}|${it.factor || 1}`] || 0;
-      const left = InvoiceBook.returnable(inv.id, it.id, it.factor);
-      const done = !(left > 0);
-      const chip = (t, strong) => `<span style="border:${strong ? '1.5px solid var(--text-primary)' : '1px solid var(--border)'};border-radius:7px;padding:1px 7px;${strong ? 'color:var(--text-primary);' : ''}">${t}</span>`;
-      return `
-        <div ${done ? '' : `onclick="SalesModule.retQuickAdd(${i})"`}
-             style="border:1.5px solid ${inCart ? 'var(--green)' : 'var(--border)'};
-                    background:${done ? 'var(--bg-elevated)' : inCart ? '#F0FDF7' : 'var(--bg-surface)'};opacity:${done ? .55 : 1};
-                    border-radius:9px;padding:10px 12px;margin-bottom:7px;cursor:${done ? 'not-allowed' : 'pointer'};
+    const was = InvoiceBook.returnedByLine(inv.id), packs = new Map(InvoiceBook.bundlesOf(inv.id).map(g => [g.k, g])), seen = new Set();
+    const chip = (t, strong) => `<span style="border:${strong ? '1.5px solid var(--text-primary)' : '1px solid var(--border)'};border-radius:7px;padding:1px 7px;${strong ? 'color:var(--text-primary);' : ''}">${t}</span>`;
+    /* كارت صنف أو باكج — نفس الشكل */
+    const card = (o) => `
+        <div ${o.done ? '' : `onclick="${o.act}"`} class="${o.cls || ''}"
+             style="border:1.5px solid ${o.inCart ? 'var(--green)' : 'var(--border)'};
+                    background:${o.done ? 'var(--bg-elevated)' : o.inCart ? '#F0FDF7' : 'var(--bg-surface)'};opacity:${o.done ? .55 : 1};
+                    border-radius:9px;padding:10px 12px;margin-bottom:7px;cursor:${o.done ? 'not-allowed' : 'pointer'};
                     display:flex;align-items:center;gap:10px;"
-             ${done ? '' : `onmouseover="this.style.filter='brightness(0.97)'" onmouseout="this.style.filter=''"`}>
+             ${o.done ? '' : `onmouseover="this.style.filter='brightness(0.97)'" onmouseout="this.style.filter=''"`}>
           <div style="flex:1;min-width:0;">
-            <div style="font-weight:800;font-size:14px;">${UI.esc(it.name)}</div>
+            <div style="font-weight:800;font-size:14px;">${o.name}</div>
             <div style="font-size:12px;color:var(--text-secondary);display:flex;gap:6px;flex-wrap:wrap;margin-top:3px;">
-              ${chip(`المُباع <b>${UI.qty(it.qty)}</b>${it.unit ? ' ' + UI.esc(it.unit) : ''} × ${UI.cur(it.sellPrice)}`)}
-              ${was ? chip(`اترجع قبل كده <b>${UI.qty(was)}</b>`) : ''}
-              ${chip(`الباقى <b>${UI.qty(left)}</b>`, true)}
-              ${inCart ? `<span style="color:var(--green);font-weight:800;">• مرتجع ${UI.qty(inCart.qty)}</span>` : ''}
+              ${o.chips.filter(Boolean).join('')}
+              ${o.inCart ? `<span style="color:var(--green);font-weight:800;">• مرتجع ${UI.qty(o.inCart.qty)}</span>` : ''}
             </div>
           </div>
-          <span style="flex:0 0 auto;font-size:${done ? 13 : 20}px;font-weight:800;color:var(--text-secondary);">${done ? '🔒 اترجع كله' : inCart ? '✅' : '➕'}</span>
+          <span style="flex:0 0 auto;font-size:${o.done ? 13 : 20}px;font-weight:800;color:var(--text-secondary);">${o.done ? o.doneText || '🔒 اترجع كله' : o.inCart ? '✅' : '➕'}</span>
         </div>`;
+    const item = (it, i, sub) => {
+      const w = was.get(it.ln) || 0, left = InvoiceBook._q(Math.max(0, it.qty - w)), lock = sub && !Bundles.partOn();
+      return card({ done: !(left > 0) || lock, doneText: lock && left > 0 ? '🔒 مع الباكج بس' : '', act: `SalesModule.retQuickAdd(${i})`, cls: sub ? 'bn-ret-part' : '', inCart: SalesModule._retFind(inv.id, it.ln), name: UI.esc(it.name),
+        chips: [chip(`المُباع <b>${UI.qty(it.qty)}</b>${it.unit ? ' ' + UI.esc(it.unit) : ''}${sub ? '' : ` × ${UI.cur(it.sellPrice)}`}`), w ? chip(`اترجع قبل كده <b>${UI.qty(w)}</b>`) : '', chip(`الباقى <b>${UI.qty(left)}</b>`, true)] });
+    };
+    box.innerHTML = (inv.items || []).map((it, i) => {
+      if (!Bundles.isLine(it)) return item(it, i);
+      const k = it.bundle.k; if (seen.has(k)) return ''; seen.add(k);   // 🎁 V20.6: الباكج كله، وتحته كل صنف لوحده
+      const g = packs.get(k); if (!g) return '';
+      return `<div class="bn-ret">${card({ done: !(g.left > 0), doneText: '🔒 مفيش باكج كامل باقى', act: `SalesModule.retAddBundle('${k}')`, inCart: SalesModule._retCart.find(x => x.bundleKey === k && x._fromInv === inv.id),
+          name: `${Bundles.ICON} ${UI.esc(g.name)} <span class="bn-sub-in">الباكج كله</span>`,
+          chips: [chip(`المُباع <b>${UI.qty(g.n)}</b> باكج × ${UI.cur(g.price)}`), chip(`باقى كامل <b>${UI.qty(g.left)}</b>`, true)] })}
+        <div class="bn-ret-t">أو رجّع صنف منه بس:</div>${inv.items.map((l, j) => Bundles.isLine(l) && l.bundle.k === k ? item(l, j, true) : '').join('')}</div>`;
     }).join('') || '<div style="text-align:center;padding:30px;color:var(--text-secondary);">الفاتورة مفيهاش أصناف</div>';
   },
 
@@ -2426,19 +2558,38 @@ const SalesModule = {
     const inv = SalesModule._retInvoice;
     const it = inv && inv.items[i];
     if (!it) return;
-    const exist = SalesModule._retCart.find(x => x.id === it.id && x._fromInv === inv.id);
+    const exist = SalesModule._retFind(inv.id, it.ln);
     if (exist) {
       // ضغطة تانية = شيله
       SalesModule._retCart = SalesModule._retCart.filter(x => x !== exist);
     } else {
       // 🔒 V19.6: أقصى كمية = الباقى من الفاتورة (المُباع − اللى اترجع قبل كده)
-      const left = InvoiceBook.returnable(inv.id, it.id, it.factor);
+      let left = InvoiceBook.returnable(inv.id, it.id, it.factor, it.ln);
       if (!(left > 0)) return UI.toast(`🔒 "${it.name}" اترجع كله قبل كده`, 'error');
-      SalesModule._retCart.push({
-        id: it.id, name: it.name, qty: left,
-        returnPrice: it.sellPrice, sellPrice: it.sellPrice,
-        buyPrice: it.buyPrice || 0, _fromInv: inv.id, _maxQty: left, unit: it.unit || '', factor: it.factor || 1
-      });
+      if (Bundles.isLine(it)) {
+        if (!Bundles.partOn()) return UI.toast(`🔒 "${it.name}" جوه "${it.bundle.name}" — الباكج بيترجع كله`, 'error');
+        const pk = SalesModule._retCart.find(x => x.bundleKey === it.bundle.k && x._fromInv === inv.id);
+        if (pk) left = InvoiceBook._q(left - pk.qty * it.bundle.per);
+        if (!(left > 0)) return UI.toast(`"${it.bundle.name}" كله فى المرتجع — شيله الأول لو راجع صنف منه بس`, 'info');
+      }
+      SalesModule._retCart.push(SalesModule._retRowOf(inv, it, left));
+    }
+    SalesModule.retRenderPicker();
+    SalesModule.retRenderCart();
+  },
+
+  /* 🎁 V20.6: يرجّع الباكج كله (بعدد الباكجات) — دوسة تانية تشيله */
+  retAddBundle: (k) => {
+    const inv = SalesModule._retInvoice; if (!inv) return;
+    const mine = (x) => x._fromInv === inv.id && (x.bundleKey === k || x._k === k);
+    if (SalesModule._retCart.some(x => mine(x) && x.bundleKey)) SalesModule._retCart = SalesModule._retCart.filter(x => !(mine(x) && x.bundleKey));
+    else {
+      const g = InvoiceBook.bundlesOf(inv.id).find(x => x.k === k); if (!g) return;
+      if (!(g.left > 0)) return UI.toast(`🔒 مفيش "${g.name}" كامل باقى — رجّع الأصناف اللى باقية منه`, 'error');
+      SalesModule._retCart = SalesModule._retCart.filter(x => !mine(x));   // أصنافه اللى كانت متضافة لوحدها بقت جوه الباكج
+      const room = SalesModule._retBundleLeft(inv.id, k, null), price = g.left * g.price > room + 0.005 ? Math.floor(room / g.left * 100) / 100 : g.price;
+      SalesModule._retCart.push({ bundleKey: k, id: 0, name: `${Bundles.ICON} ${g.name}`, qty: g.left, returnPrice: price, sellPrice: g.price, buyPrice: 0, _sug: price,
+        _fromInv: inv.id, _maxQty: g.left, unit: Bundles.UNIT, factor: 1, _parts: g.partsText, _free: Bundles.freePrice() });
     }
     SalesModule.retRenderPicker();
     SalesModule.retRenderCart();
@@ -2447,15 +2598,17 @@ const SalesModule = {
   retAddAll: () => {
     const inv = SalesModule._retInvoice;
     if (!inv) return;
+    InvoiceBook.bundlesOf(inv.id).forEach(g => {
+      const touched = SalesModule._retCart.some(x => x._fromInv === inv.id && (x.bundleKey === g.k || x._k === g.k));
+      if (!touched && g.left > 0) SalesModule.retAddBundle(g.k);
+    });
     (inv.items || []).forEach(it => {
-      if (SalesModule._retCart.some(x => x.id === it.id && x._fromInv === inv.id)) return;
-      const left = InvoiceBook.returnable(inv.id, it.id, it.factor);   // 🔒 V19.6
+      if (SalesModule._retFind(inv.id, it.ln)) return;
+      if (Bundles.isLine(it) && !Bundles.partOn()) return;
+      const pk = Bundles.isLine(it) ? SalesModule._retCart.find(x => x.bundleKey === it.bundle.k && x._fromInv === inv.id) : null;
+      const left = InvoiceBook._q(InvoiceBook.returnable(inv.id, it.id, it.factor, it.ln) - (pk ? pk.qty * it.bundle.per : 0));   // 🔒 V19.6
       if (!(left > 0)) return;
-      SalesModule._retCart.push({
-        id: it.id, name: it.name, qty: left,
-        returnPrice: it.sellPrice, sellPrice: it.sellPrice,
-        buyPrice: it.buyPrice || 0, _fromInv: inv.id, _maxQty: left, unit: it.unit || '', factor: it.factor || 1
-      });
+      SalesModule._retCart.push(SalesModule._retRowOf(inv, it, left));
     });
     SalesModule.retRenderPicker();
     SalesModule.retRenderCart();
@@ -2479,22 +2632,22 @@ const SalesModule = {
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;">
           <strong style="flex:1;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${UI.esc(it.name)}</strong>
           <button class="btn btn-danger btn-sm" style="padding:3px 8px;" onclick="SalesModule.retPickRemove(${i})">🗑️</button>
-        </div>
+        </div>${SalesModule._retHint(it)}
         <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:7px;align-items:end;">
           <div>
             <label style="font-size:10px;color:var(--text-secondary);display:block;">الكمية</label>
             <input type="number" class="form-input form-input-sm" style="text-align:center;font-size:13px;"
-                   value="${UI.qty(it.qty)}" min="0" step="${SalesModule._qtyStep()}"
+                   value="${UI.qty(it.qty)}" min="0" step="${it.bundleKey ? 1 : SalesModule._qtyStep()}"
                    ${it._maxQty ? `max="${it._maxQty}"` : ''}
                    onfocus="this.select()" oninput="SalesModule.retPickQty(${i}, this.value)">
           </div>
           <div>
             <label style="font-size:10px;color:var(--text-secondary);display:block;">سعر الترجيع</label>
             <div style="display:flex;gap:3px;align-items:center;">
-            <input type="number" class="form-input form-input-sm" style="text-align:center;font-size:13px;${it._fromInv && !it._priceOk ? 'background:var(--bg-elevated);' : ''}"
-                   value="${it.returnPrice}" min="0" step="0.01" ${it._fromInv && !it._priceOk ? 'readonly title="سعر الترجيع = سعره فى الفاتورة — تغييره محتاج كود المدير"' : ''}
+            <input type="number" class="form-input form-input-sm" style="text-align:center;font-size:13px;${SalesModule._retLocked(it) ? 'background:var(--bg-elevated);' : ''}"
+                   value="${Math.round(it.returnPrice * 100) / 100}" min="0" step="0.01" ${SalesModule._retLocked(it) ? 'readonly title="سعر الترجيع = سعره فى الفاتورة — تغييره محتاج كود المدير"' : ''}
                    onfocus="this.select()" oninput="SalesModule.retPickPrice(${i}, this.value)">
-            ${it._fromInv && !it._priceOk ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:3px 6px;" title="تغيير سعر الترجيع (كود المدير)" onclick="SalesModule.retUnlockPrice(${i})">🔒</button>` : ''}
+            ${SalesModule._retLocked(it) ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:3px 6px;" title="تغيير سعر الترجيع (كود المدير)" onclick="SalesModule.retUnlockPrice(${i})">🔒</button>` : ''}
             </div>
           </div>
           <div style="text-align:center;padding-bottom:6px;">
@@ -2510,7 +2663,7 @@ const SalesModule = {
   retPickQty: (i, val) => {
     const it = SalesModule._retCart[i];
     if (!it) return;
-    let q = SalesModule._fractionalAllowed() ? (parseFloat(val) || 0) : Math.floor(parseFloat(val) || 0);
+    let q = SalesModule._fractionalAllowed() && !it.bundleKey ? (parseFloat(val) || 0) : Math.floor(parseFloat(val) || 0);
     q = Math.round(q * 1000) / 1000;
     if (it._maxQty && q > it._maxQty) { q = it._maxQty; UI.toast(`أقصى كمية للإرجاع ${UI.qty(it._maxQty)}`, 'warning'); }
     it.qty = q;
@@ -2528,7 +2681,7 @@ const SalesModule = {
   },
   retPickPrice: (i, val) => {
     const it = SalesModule._retCart[i];
-    if (!it || (it._fromInv && !it._priceOk)) return;
+    if (!it || SalesModule._retLocked(it)) return;
     it.returnPrice = parseFloat(val) || 0;
     const line = document.getElementById(`retPickLine_${i}`);
     if (line) line.textContent = UI.cur(it.qty * it.returnPrice);
@@ -2622,8 +2775,8 @@ const SalesModule = {
     const total = Math.round(cart.reduce((a, x) => a + x.qty * x.returnPrice, 0) * 100) / 100;
 
     // أصناف الفاتورة الأصلية
-    const origItems = (inv.items || []).map(it =>
-      `▪️ ${it.name}\n   ${UI.qty(it.qty)} × ${UI.cur(it.sellPrice)} = *${UI.cur(it.qty * it.sellPrice)}*`).join('\n');
+    const origItems = Bundles.view(inv.items).map(it =>
+      `▪️ ${Bundles.label(it)}\n   ${UI.qty(it.qty)} × ${UI.cur(it.sellPrice)} = *${UI.cur(it.qty * it.sellPrice)}*`).join('\n');
 
     // المرتجعات المسجّلة قبل كده على نفس الفاتورة
     const past = (S.returns || []).filter(r => r.invoiceId === inv.id);
@@ -2711,11 +2864,11 @@ ${origItems}
         const qty = SalesModule._readQty(`reti_qty_${i}`);
         const price = parseFloat(document.getElementById(`reti_price_${i}`)?.value) || 0;
         if (qty <= 0) return;
-        if (qty > InvoiceBook.returnable(inv.id, it.id, it.factor) + 0.0001) { blocked++; return; }   // 🔒 V19.6: الباقى مش المُباع
+        if (qty > InvoiceBook.returnable(inv.id, it.id, it.factor, it.ln) + 0.0001) { blocked++; return; }   // 🔒 V19.6: الباقى مش المُباع
         // منع تكرار نفس الصنف لو مضاف قبل كده من نفس الفاتورة
-        const exist = SalesModule._retCart.find(x => x.id === it.id && x._fromInv === inv.id);
+        const exist = SalesModule._retFind(inv.id, it.ln);
         if (exist) { exist.qty = qty; exist.returnPrice = price; }
-        else SalesModule._retCart.push({ id: it.id, name: it.name, qty, returnPrice: price, sellPrice: it.sellPrice, buyPrice: it.buyPrice || 0, _fromInv: inv.id, unit: it.unit || '', factor: it.factor || 1 });
+        else SalesModule._retCart.push({ ...SalesModule._retRowOf(inv, it, qty), returnPrice: price });
         added++;
       }
     });
@@ -2732,7 +2885,7 @@ ${origItems}
   // ============ إدارة سلة المرتجع ============
   retCartPrice: (i, val) => {
     const it = SalesModule._retCart[i];
-    if (!it || (it._fromInv && !it._priceOk)) return;
+    if (!it || SalesModule._retLocked(it)) return;
     it.returnPrice = parseFloat(val) || 0;
 
     // نحدّث الأرقام فى مكانها — من غير ما نلمس الخانة اللى بتكتب فيها
@@ -2767,21 +2920,14 @@ ${origItems}
     const refundMethod = pv ? pv.method : (document.getElementById('ret_method')?.value || 'cash');
 
     /* 🔒 V19.6 (قاعدة 16): المرتجع من فاتورة ← الكمية ماتزيدش عن الباقى منها، والسعر = سعرها
-       (السعر المختلف محتاج كود المدير هنا — وبعدها commitReturn بيتأكد تانى) */
+       (المراجعة كلها فى InvoiceBook.returnPlan — السعر المختلف محتاج كود المدير هنا، وبعدها commitReturn بيتأكد تانى) */
     {
-      const agg = {};
-      for (const it of SalesModule._retCart) {
-        const fi = it._fromInv;
-        if (!fi) continue;
-        const k = `${fi}|${it.id}|${it.factor || 1}`;
-        agg[k] = (agg[k] || 0) + (it.qty || 0);
-        const left = InvoiceBook.returnable(fi, it.id, it.factor);
-        if (agg[k] > left + 0.0001) return UI.toast(`❌ "${it.name}": الباقى فى الفاتورة #${fi} ${UI.qty(left)} بس (المُباع ناقص اللى اترجع قبل كده)`, 'error');
-        const p0 = InvoiceBook.priceOf(fi, it.id, it.factor);
-        if (p0 != null && Math.abs((it.returnPrice || 0) - p0) > 0.001 && !it._priceOk) {
-          if (typeof Auth === 'undefined' || !Auth.gate || !(await Auth.gate(`سعر ترجيع "${it.name}" ${UI.cur(it.returnPrice)} بدل ${UI.cur(p0)} (سعر الفاتورة)`))) return;
-          it._priceOk = true;
-        }
+      const plan = InvoiceBook.returnPlan(SalesModule._retCart);
+      if (!plan.ok) return UI.toast('❌ ' + plan.msg, 'error');
+      for (const a of plan.ask) {
+        if (a.r._priceOk) continue;
+        if (typeof Auth === 'undefined' || !Auth.gate || !(await Auth.gate(a.over ? `رد ${UI.cur(a.price)} من "${a.name}" وتمنه ${UI.cur(a.was)} بس` : `سعر ترجيع "${a.name}" ${UI.cur(a.price)} بدل ${UI.cur(a.was)} (سعر الفاتورة)`))) return;
+        a.r._priceOk = true;
       }
     }
     const res = SalesModule.commitReturn({
@@ -2811,7 +2957,8 @@ ${origItems}
   /* ============================================================
      ↩️ commitReturn — المكان الوحيد اللى بيسجّل مرتجع بيع (📲 V20.4)
      الشاشة (returnSubmit) والتابلت (CloudRequests) الاتنين بينادوها.
-     opts: { custId, invoiceId, items[{ id, name, qty, returnPrice, buyPrice, unit, factor, _fromInv }],
+     opts: { custId, invoiceId, items[{ id, name, qty, returnPrice, buyPrice, unit, factor, _fromInv, ln }
+                                      أو باكج كامل { bundleKey, qty, returnPrice, _fromInv }],
              mode ('debt' • 'cash'), refundMethod, restock, reason, priceApproved, by, source }
      ← { ok, retId, total } أو { ok:false, msg, rolledBack? }
      ============================================================ */
@@ -2819,7 +2966,7 @@ ${origItems}
     if (typeof Core.canWrite === 'function' && !Core.canWrite()) return { ok: false, msg: 'الحفظ واقف' };
     const o = opts || {};
     const S = Core.get();
-    const cart = (o.items || []).filter(it => it && it.qty > 0);
+    let cart = (o.items || []).filter(it => it && it.qty > 0);
     if (!cart.length) return { ok: false, msg: 'السلة فارغة' };
     const mode = o.mode === 'debt' ? 'debt' : 'cash';
     const restock = !!o.restock;
@@ -2827,18 +2974,13 @@ ${origItems}
     const now = new Date().toISOString();
 
     // 🔒 V19.6 (قاعدة 16): الكمية ماتزيدش عن الباقى من الفاتورة • السعر المختلف لازم يكون متوافق عليه
+    // 🎁 V20.6: الباكج الكامل بيتفك لأصنافه هنا — كل صنف يرجع مخزنه ويلغى نصيبه من الربح
     {
-      const agg = {};
-      for (const it of cart) {
-        const fi = it._fromInv;
-        if (!fi) continue;
-        const k = `${fi}|${it.id}|${it.factor || 1}`;
-        agg[k] = (agg[k] || 0) + (it.qty || 0);
-        const left = InvoiceBook.returnable(fi, it.id, it.factor);
-        if (agg[k] > left + 0.0001) return { ok: false, msg: `"${it.name}": الباقى فى الفاتورة #${fi} ${UI.qty(left)} بس (المُباع ناقص اللى اترجع قبل كده)` };
-        const p0 = InvoiceBook.priceOf(fi, it.id, it.factor);
-        if (p0 != null && Math.abs((it.returnPrice || 0) - p0) > 0.001 && !o.priceApproved && !it._priceOk) return { ok: false, msg: `سعر ترجيع "${it.name}" مختلف عن سعر الفاتورة — محتاج موافقة المدير` };
-      }
+      const plan = InvoiceBook.returnPlan(cart);
+      if (!plan.ok) return { ok: false, msg: plan.msg };
+      const a = plan.ask.find(x => !x.r._priceOk);
+      if (a && !o.priceApproved) return { ok: false, msg: a.over ? `الراجع من "${a.name}" أكتر من تمنه — محتاج موافقة المدير` : `سعر ترجيع "${a.name}" مختلف عن سعر الفاتورة — محتاج موافقة المدير` };
+      cart = plan.lines;
     }
     const cid = parseInt(o.custId) || 0;
     const cust = cid > 0 ? S.customers.find(c => c.id === cid) : null;
@@ -2872,13 +3014,15 @@ ${origItems}
     });
 
     retId = S.nextIds.ret++;
-    const items = cart.map(it => ({ id: it.id, name: it.name, qty: it.qty, sellPrice: it.returnPrice, buyPrice: it.buyPrice, unit: it.unit || '', factor: it.factor || 1 }));
+    const items = cart.map(it => ({ id: it.id, name: it.name, qty: it.qty, sellPrice: it.returnPrice, buyPrice: it.buyPrice, unit: it.unit || '', factor: it.factor || 1,
+      ...(it.ln ? { ln: it.ln } : {}), ...(it.bundle ? { bundle: it.bundle } : {}), ...(it.fromBundle ? { fromBundle: it.fromBundle } : {}) }));
+    const names = Bundles.view(items);
     const via = o.source === 'tablet' ? ' (📲 تابلت)' : '';
     const record = {
       id: retId, date: now, customerId: cid, customerName: cust ? cust.name : '',
-      invoiceId: o.invoiceId || null, items, qty: items.reduce((a, it) => a + it.qty, 0),
+      invoiceId: o.invoiceId || null, items, qty: Math.round(items.reduce((a, it) => a + it.qty, 0) * 1000) / 1000,
       amount: total, mode, refundMethod: mode === 'cash' ? refundMethod : null, restock, reason, profitLost,
-      productName: items.map(it => it.name).join('، '),
+      productName: names.map(it => it.name).join('، '),
       ...(o.by ? { by: o.by } : {}), ...(o.source ? { source: o.source } : {})
     };
     S.returns.push(record);
@@ -2940,8 +3084,8 @@ ${origItems}
     const S = Core.get();
     const r = S.returns.find(x => x.id === retId);
     if (!r) return;
-    const rows = (r.items || []).map((it, i) =>
-      `<tr><td style="padding:6px;border:1px solid #ddd;text-align:center;">${i+1}</td><td style="padding:6px;border:1px solid #ddd;">${UI.esc(it.name)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.qty(it.qty)}${it.unit ? ' ' + UI.esc(it.unit) : ''}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.cur(it.sellPrice)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;font-weight:700;">${UI.cur(it.qty*it.sellPrice)}</td></tr>`
+    const rows = Bundles.view(r.items).map((it, i) =>
+      `<tr><td style="padding:6px;border:1px solid #ddd;text-align:center;">${i+1}</td><td style="padding:6px;border:1px solid #ddd;">${UI.esc(it.name)}${Bundles.subHTML(it)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.qty(it.qty)}${it.unit ? ' ' + UI.esc(it.unit) : ''}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;">${UI.cur(it.sellPrice)}</td><td style="padding:6px;border:1px solid #ddd;text-align:center;font-weight:700;">${UI.cur(it.qty*it.sellPrice)}</td></tr>`
     ).join('');
     const old = document.getElementById('retReceiptModal');
     if (old) old.remove();
@@ -2968,13 +3112,11 @@ ${origItems}
         <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px;"><span>الطريقة:</span><strong>${r.mode === 'debt' ? 'خصم من حساب العميل' : r.mode === 'exchange' ? 'تبديل ببضاعة تانية' : 'استرداد — ' + (r.refundMethod === 'external' ? '🤝 دفع خارجى' : PayMethods.label(r.refundMethod || 'cash'))}</strong></div>
       </div>
       <button id="ret_rcpt_print" class="btn btn-primary w-full mb-2">🖨️ طباعة</button>
-      <button id="ret_rcpt_wa" class="btn w-full mb-2" style="background:#25D366;color:white;border:none;font-weight:800;">📲 إرسال واتساب</button>
-      <button class="btn btn-secondary w-full" onclick="document.getElementById('retReceiptModal').remove()">إغلاق</button>
+      <div><div id="ret_rcpt_wa">${SendKit.btns({ pre: "document.getElementById('retReceiptModal').remove();", fn: 'SalesModule.waReturn', args: r.id, doc: 'return', cid: r.customerId, label: '📲 ابعته للعميل على الواتساب:' })}</div>
+      <button class="btn btn-secondary w-full" onclick="document.getElementById('retReceiptModal').remove()">إغلاق</button></div>
     </div>`;
     document.body.appendChild(modal);
     document.getElementById('ret_rcpt_print').onclick = () => window.print();
-    // 📲 V20.5: نفس القالب اللى فى الإعدادات (كان كلام ثابت هنا) — والرقم لو مش متسجّل بيتكتب فى المعاينة
-    document.getElementById('ret_rcpt_wa').onclick = () => { modal.remove(); SalesModule.waReturn(r.id); };
   },
 
   retSearchLog: () => {
@@ -2988,9 +3130,9 @@ ${origItems}
     if (!tbody) return;
     tbody.innerHTML = list.slice(0, 50).map(r => {
       const modeBadge = r.mode === 'debt' ? '<span class="badge" style="background:#dbeafe;color:#1e40af;font-size:10px;">💵 خصم</span>' : r.mode === 'exchange' ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;font-size:10px;">🔄 تبديل</span>' : '<span class="badge" style="background:#fef3c7;color:#92400e;font-size:10px;">💰 نقدي</span>';
-      const itemsTxt = (r.items || []).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
+      const itemsTxt = Bundles.view(r.items).map(it => `${UI.esc(it.name)} ×${UI.qty(it.qty)}`).join('، ');
       return `<tr><td><strong>#${r.id}</strong></td><td style="font-size:11px;">${itemsTxt}</td><td>${UI.esc(r.customerName) || 'نقدي'}</td><td class="text-red-600 font-bold">${UI.cur(r.amount)}</td><td>${modeBadge}</td><td>${r.invoiceId ? `فاتورة #${r.invoiceId}` : 'حر'}</td><td style="font-size:10px;">${UI.dateTime(r.date)}</td><td class="hide-print"><button class="btn btn-secondary btn-sm" onclick="SalesModule.retReceipt(${r.id})" title="إيصال">🧾</button>
-        <button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;" onclick="SalesModule.waReturn(${r.id})" title="إرسال واتساب">📲</button></td></tr>`;
+        ${SendKit.btns({ fn: 'SalesModule.waReturn', args: r.id, doc: 'return', cid: r.customerId, small: true })}</td></tr>`;
     }).join('') || '<tr><td colspan="8" class="text-center py-4 text-gray-400">لا نتائج</td></tr>';
   },
 };

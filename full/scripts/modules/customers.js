@@ -312,6 +312,8 @@ const CRMModule = {
     }
     const cl = document.getElementById('editCustCreditLimit'); if (cl) cl.value = c.creditLimit > 0 ? c.creditLimit : '';
     const oo = document.getElementById('editCustWaOptOut'); if (oo) oo.checked = !!c.waOptOut;
+    const wf = document.getElementById('editCustWaFmt'); if (wf) wf.value = SendKit.FMT[c.waFormat] ? c.waFormat : '';
+    const wfw = document.getElementById('editCustWaFmtWrap'); if (wfw) wfw.style.display = SendKit.remembers() ? '' : 'none';
     document.getElementById('editCustTypeSelect').innerHTML = Core.catOptions(c.type || '');
     const tw = document.getElementById('editCustTypeWrap');
     if (tw) tw.style.display = (Core.custCats().length || c.type) ? '' : 'none';
@@ -333,6 +335,8 @@ const CRMModule = {
     c.creditLimit = cl > 0 ? cl : 0;
     const oo = document.getElementById('editCustWaOptOut');
     if (oo) c.waOptOut = oo.checked;
+    const wf = document.getElementById('editCustWaFmt');
+    if (wf && SendKit.remembers()) c.waFormat = wf.value || null;
     c.name = n;
     c.phone = document.getElementById('editCustPhone').value.trim();
     c.address = document.getElementById('editCustAddress').value.trim();
@@ -437,7 +441,7 @@ const CRMModule = {
   },
 
   /* ---------- تذكير واتساب بالدين ---------- */
-  waReminder: (id) => {
+  waReminder: (id, format) => {
     const c = Core.get().customers.find(x => x.id === id); if (!c) return;
     const S = Core.get();
     const tpl = S.settings.messages?.customerDebtReminder || '';
@@ -448,7 +452,7 @@ const CRMModule = {
       amount: UI.cur(Math.max(0, bal)),
       showroom: S.settings.showroomName
     });
-    UI.whatsappPreview(c.phone, msg, c.name);
+    return SendKit.send({ doc: { kind: 'reminder', id }, text: msg, phone: c.phone, name: c.name, customerId: id, format, label: `تذكير بالمديونية — ${c.name}`, refType: 'reminder', refId: id });
   },
 
   /* ============================================================
@@ -509,17 +513,17 @@ const CRMModule = {
   /* ============================================================
      📲 waStatementFull — بيبعت نفس الكشف الموحّد
      ============================================================ */
-  waStatementFull: (id) => {
+  waStatementFull: (id, format) => {
     const c = Core.get().customers.find(x => x.id === id);
     if (!c) return;
     document.getElementById('unifiedStmtModal')?.remove();
     const text = CRMModule.statementText(c);
-    if (c.phone) return UI.waSend(c.phone, text, { label: `كشف حساب — ${c.name}`, name: c.name, customerId: c.id, refType: 'statement', refId: id });
-    UI.whatsappPreview('', text, c.name, { customerId: c.id });
+    return SendKit.send({ doc: { kind: 'statement', id }, text, phone: c.phone, name: c.name, customerId: c.id, format, label: `كشف حساب — ${c.name}`, refType: 'statement', refId: id });
   },
 
   /* 📲 إيصال تحصيل بعد الدفعة — مفسّر */
-  receiptText: (c, amount, method) => {
+  /* at = دفعة قديمة من السجل {date, before, after, today} ← الحساب بتاع ساعتها (زى إيصال المرتجع) */
+  receiptText: (c, amount, method, at) => {
     const S = Core.get();
     const E = (typeof Explain !== 'undefined') ? Explain : null;
     const money = E ? E.money : UI.cur;
@@ -529,22 +533,29 @@ const CRMModule = {
       `💰 *إيصال استلام دفعة*`,
       `🏛️ *${S.settings.showroomName || ''}*`,
       `👤 العميل: *${c.name}*`,
-      `📅 ${E ? E.dateTime() : UI.dateTime(new Date().toISOString())}`,
+      `📅 ${E ? E.dateTime(at ? at.date : undefined) : UI.dateTime(new Date().toISOString())}`,
       E ? E.SEP : '━━━━━━━━━━━━━━━',
       `✅ استلمنا منك: *${money(amount)}* (${mName})`,
       E ? E.SEP : '━━━━━━━━━━━━━━━',
-      E ? E.accountSection(after + amount, after, false) : ''
+      at ? E.eventAccount(at, 'الدفعة') : E ? E.accountSection(after + amount, after, false) : ''
     ].join('\n');
   },
 
-  waReceipt: (id, amount, method) => {
+  /* key = سطر الدفعة فى سجل الحركات (لو بتتبعت تانى بعدها) */
+  waReceipt: (id, amount, method, format, key) => {
     const c = Core.get().customers.find(x => x.id === id);
     if (!c) return;
-    const text = CRMModule.receiptText(c, amount, method);
+    const e = key ? Person._entry(key) : null;
+    const at = e ? Object.assign({ date: e.date, today: Balances.of(id) }, ContactLedger.around(id, x => x.source === 'contact' && x.id === e.id, e.date)) : null;
+    const text = CRMModule.receiptText(c, amount, method, at);
     // 📲 V9: حسب إعداد "إيصال التحصيل" — تلقائى / من عندى / متوقف
-    if (typeof WaEvents !== 'undefined') return WaEvents.send('collectReceipt', { phone: c.phone, text, name: c.name, customerId: c.id, refType: 'receipt', refId: id });
-    if (c.phone) return UI.waSend(c.phone, text, { label: `إيصال تحصيل — ${c.name}`, name: c.name, customerId: c.id, refType: 'receipt', refId: id });
-    UI.whatsappPreview('', text, c.name);
+    const after = Balances.of(id);   // نفس رقم الرسالة (receiptText)
+    const doc = { kind: 'receipt', id, amount, methodText: method === 'external' ? 'دفع خارجى' : PayMethods.shortName(method), 
+      ...(at || { date: new Date().toISOString(), before: Balances._r(after + amount), after }) };
+    const o = { phone: c.phone, text, name: c.name, customerId: c.id, refType: 'receipt', refId: id, doc };
+    // 📨 V20.6: الموظف داس على شكل معيّن (سجل الحركات) ← إرسال على طول بالشكل ده
+    if (format) return SendKit.send(Object.assign(o, { format, label: `إيصال تحصيل — ${c.name}` }));
+    return WaEvents.send('collectReceipt', o);
   },
 
   waStatement: (id) => {
@@ -606,10 +617,10 @@ const CRMModule = {
       // 🛒 لو فاتورة: عرض الأصناف بتفاصيلها
       if (inv && inv.items && inv.items.length) {
         let itemsRows = '';
-        inv.items.forEach(it => {
+        Bundles.view(inv.items).forEach(it => {
           const itemTotal = (it.qty || 0) * (it.sellPrice || it.price || 0);
           itemsRows += `<tr style="background:rgba(0,0,0,0.02);">
-            <td style="padding:6px 10px;font-size:12px;">📦 ${UI.esc(it.name)}</td>
+            <td style="padding:6px 10px;font-size:12px;">📦 ${UI.esc(it.name)}${Bundles.subHTML(it)}</td>
             <td style="padding:6px 10px;font-size:12px;text-align:center;">×${it.qty}</td>
             <td style="padding:6px 10px;font-size:12px;text-align:center;">${UI.cur(it.sellPrice || it.price || 0)}</td>
             <td style="padding:6px 10px;font-size:12px;text-align:center;font-weight:700;">${UI.cur(itemTotal)}</td>
@@ -853,8 +864,7 @@ const CRMModule = {
           ${netBalance < -0.01 && Auth.hasPerm('collectDebt') ? `
             <button class="btn" style="flex:1;background:#2563EB;color:#fff;border:none;font-weight:900;font-size:15px;padding:12px;"
                     onclick="document.getElementById('unifiedStmtModal').remove(); CRMModule.openPayCustomer(${id});">💸 تسديد له</button>` : ''}
-          <button class="btn" style="flex:1;background:#25D366;color:#fff;border:none;font-weight:900;font-size:15px;padding:12px;"
-                  onclick="CRMModule.waStatementFull(${id})">📲 إرسال الكشف واتساب</button>
+          <div style="flex:1 1 280px;">${SendKit.btns({ fn: 'CRMModule.waStatementFull', args: id, doc: 'statement', cid: id, label: '' })}</div>
           <button class="btn btn-secondary" style="flex:0 0 22%;" onclick="document.getElementById('unifiedStmtModal').remove()">إغلاق</button>
         </div>
       </div>

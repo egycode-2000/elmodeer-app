@@ -69,7 +69,7 @@ const WhatsApp = {
      ============================================================
      purpose: 'operations' (افتراضى) أو 'marketing'
      ============================================================ */
-  enqueue: ({ to, body, purpose, label, refType, refId, expiresInHours, ctx, media }) => {
+  enqueue: ({ to, body, purpose, label, refType, refId, expiresInHours, ctx, media, doc, alt }) => {
     const S = Core.get();
     // 🧪 الوضع التجريبى: مفيش ولا رسالة تدخل الطابور
     if (typeof Demo !== 'undefined' && Demo.active()) return { ok: false, error: 'وضع تجريبى — الواتساب متوقف' };
@@ -95,6 +95,8 @@ const WhatsApp = {
       refType: refType || null,
       refId: refId || null,
       ...(media ? { media: String(media) } : {}),   // 📄 V10: مسار ملف (PDF) يتبعت كمرفق
+      // 📲 V20.6: طلب من التابلت ← الورقة بتتعمل لحظة الإرسال (alt = الكلام لو الملف مااتعملش)
+      ...(doc ? { doc, alt: (typeof Brand !== 'undefined' && Brand.wrap) ? Brand.wrap(alt || '', ctx || {}) : String(alt || '') } : {}),
       status: 'queued',
       attempts: 0,
       error: null,
@@ -230,6 +232,13 @@ const WhatsApp = {
         if ((counters[msg.purpose] || 0) >= cfg.dailyCap) {
           WhatsApp._stoppedReason = `وصلت السقف اليومى (${cfg.dailyCap}) لخط ${msg.purpose === 'marketing' ? 'التسويق' : 'العمليات'}`;
           break;
+        }
+
+        // 📲 V20.6: رسالة من التابلت معاها ورقة ← نعمل الملف دلوقتى
+        if (msg.doc && !msg.media) {
+          const f = await SendKit.file(msg.doc);
+          if (f.ok) msg.media = f.path; else if (msg.alt) msg.body = msg.alt;
+          delete msg.doc; delete msg.alt;
         }
 
         let result;

@@ -50,6 +50,7 @@ const DashboardModule = {
         ${row('ناقص', 'الهالك وعجز الجرد', P.wasteLoss)}
         ${row('ناقص', 'مصروفات الشغل', P.expenses)}
         ${row('زائد', 'عرابين محتجزة (حجز اتلغى والعربون فضل عندنا)', P.deposits)}
+        ${row('زائد', 'إيراد تانى (من غير فاتورة)', P.otherIncome)}
         ${row('=', 'صافى الربح', P.net, { always: true, bold: true, text: ProfitLedger.netText(P.net) })}
         ${P.personal > 0.005 ? `<div style="padding:7px 12px;font-size:11.5px;color:var(--text-secondary);">ℹ️ السحب الشخصى (${UI.cur(P.personal)}) مش بيتخصم من الربح — ده فلوس صاحب المعرض خدها من ربحه.</div>` : ''}
       </div>
@@ -877,7 +878,7 @@ const DashboardModule = {
         UI.cur(v.paid),
         `<span style="color:var(--red);">${UI.cur(v.remainingDebt || 0)}</span>`,
         `<span style="font-size:11px;">${UI.dateTime(v.date)}</span>`,
-        `<button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;" onclick="SalesModule.waInvoice(${v.id})">📲</button>`
+        SendKit.btns({ fn: 'SalesModule.waInvoice', args: v.id, doc: 'invoice', cid: v.customerId, small: true })
       ]);
       const tot = invs.reduce((a, v) => a + (v.total || 0), 0);
       return ReportKit.modal({
@@ -987,7 +988,7 @@ const DashboardModule = {
         UI.esc(x.c.phone || '—'),
         `<span style="color:var(--red);font-weight:900;">${UI.cur(x.bal)}</span>`,
         `<button class="btn btn-sm btn-success" onclick="document.getElementById('dashCardModal').remove();CRMModule.openCollect(${x.c.id})">💵 تحصيل</button>
-         <button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;" onclick="CRMModule.waStatementFull(${x.c.id})">📲</button>`
+         ${SendKit.btns({ fn: 'CRMModule.waStatementFull', args: x.c.id, doc: 'statement', cid: x.c.id, small: true })}`
       ]);
       return ReportKit.modal({
         id: 'dashCardModal',

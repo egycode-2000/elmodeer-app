@@ -111,14 +111,16 @@ const InvoiceBook = {
     const cur = InvoiceBook.current(inv);
     const left = InvoiceBook.remaining(inv);   // ⏳ V19.9: الباقى بعد أى تحصيل
     const custBal = (inv.customerId && typeof Balances !== 'undefined') ? Balances.of(inv.customerId) : null;
-    if (!cur || !cur.edited) return { ...inv, remainingNow: left, custBalNow: custBal };
-    return { ...inv, items: cur.items, total: cur.total, paid: cur.paid, remainingNow: left, custBalNow: custBal,
+    if (!cur) return { ...inv, remainingNow: left, custBalNow: custBal };
+    const items = InvoiceBook.lines(inv, cur);   // V20.6: كل سطر برقمه (ln)
+    if (!cur.edited) return { ...inv, items, remainingNow: left, custBalNow: custBal };
+    return { ...inv, items, total: cur.total, paid: cur.paid, remainingNow: left, custBalNow: custBal,
       remainingDebt: Math.max(0, InvoiceBook._m(InvoiceBook._p(inv.oldDebt || 0) + InvoiceBook._p(cur.total) - InvoiceBook._p(cur.paid))),
       edited: true, editedAt: cur.lastEdit.date, editCount: cur.editCount };
   },
 
-  /* مفتاح السطر: الصنف + الوحدة (المعامل) */
-  key: (l) => `${l.id}|${l.unitKey || ''}|${l.factor || 1}`,
+  /* مفتاح السطر: رقمه (V20.6) — ولو مالوش رقم: الصنف + الوحدة (المعامل) */
+  key: (l) => l.ln ? `#${l.ln}` : `${l.id}|${l.unitKey || ''}|${l.factor || 1}`,
   _keyRet: (l) => `${l.id}|${l.factor || 1}`,
 
   /* ↩️ اللى اترجع من الفاتورة (مرتجع عادى + تبديل) لكل صنف ووحدة */
@@ -130,18 +132,139 @@ const InvoiceBook = {
     });
     return out;
   },
-  /* أقصى كمية تترجع من صنف فى فاتورة = كميته فى الفاتورة الحالية − اللى اترجع منه */
-  returnable: (invId, itemId, factor) => {
+  /* ============================================================
+     🔢 V20.6: رقم السطر (ln) — كل سطر فى الفاتورة ليه رقم ثابت
+     ============================================================
+     قبل كده المرتجع كان بيعرف السطر بالصنف بس، فلو نفس الصنف فى الفاتورة
+     بسعرين (لوحده بـ 40، وجوه باكج بـ 36.59) كان بياخد أول سعر للكل.
+     الفواتير القديمة: رقم السطر = ترتيبه (الفاتورة الأصلية مابتتغيّرش). */
+  lines: (x, cur) => {
+    const c = cur || InvoiceBook.current(x); if (!c) return [];
+    return (c.items || []).map((l, i) => l.ln ? l : { ...l, ln: i + 1 });
+  },
+  /* اللى اترجع من كل سطر (بوحدة السطر). المرتجع القديم اللى من غير رقم سطر ← السطر اللى سعره زيه الأول، وبعدين بالترتيب */
+  returnedByLine: (invId, lines) => {
+    const L = lines || InvoiceBook.lines(invId), q = InvoiceBook._q, out = new Map(L.map(l => [l.ln, 0])), old = [];
+    (Core.get().returns || []).forEach(r => {
+      if (r.invoiceId !== invId) return;
+      (r.items || []).forEach(it => {
+        const l = it.ln ? L.find(z => z.ln === it.ln && z.id === it.id) : null;
+        if (l) out.set(l.ln, q(out.get(l.ln) + (it.qty || 0) * (it.factor || 1) / (l.factor || 1))); else old.push(it);
+      });
+    });
+    old.forEach(it => {
+      const same = L.filter(l => InvoiceBook._keyRet(l) === InvoiceBook._keyRet(it)); if (!same.length) return;
+      const near = (l) => Math.abs((l.sellPrice || 0) - (it.sellPrice || 0)) < 0.011 ? 0 : 1;
+      let left = it.qty || 0;
+      const order = same.slice().sort((a, b) => near(a) - near(b));
+      order.forEach(l => { const t = Math.min(left, Math.max(0, (l.qty || 0) - out.get(l.ln))); if (t > 0) { out.set(l.ln, q(out.get(l.ln) + t)); left = q(left - t); } });
+      if (left > 0) { const z = order[order.length - 1]; out.set(z.ln, q(out.get(z.ln) + left)); }
+    });
+    return out;
+  },
+  /* أقصى كمية تترجع من صنف فى فاتورة = كميته فى الفاتورة الحالية − اللى اترجع منه
+     ln (اختيارى) = السطر ده بالذات */
+  returnable: (invId, itemId, factor, ln) => {
     const cur = InvoiceBook.current(invId); if (!cur) return 0;
+    if (ln) {
+      const L = InvoiceBook.lines(invId, cur), l = L.find(z => z.ln === ln); if (!l) return 0;
+      return Math.max(0, InvoiceBook._q((l.qty || 0) - InvoiceBook.returnedByLine(cur.id, L).get(ln)));
+    }
     const k = `${itemId}|${factor || 1}`;
     const sold = cur.items.filter(l => InvoiceBook._keyRet(l) === k).reduce((a, l) => a + (l.qty || 0), 0);
     return Math.max(0, InvoiceBook._q(sold - (InvoiceBook.returned(invId)[k] || 0)));
   },
   /* سعر الصنف فى الفاتورة الحالية (للمرتجع والتبديل — قاعدة 16) */
-  priceOf: (invId, itemId, factor) => {
+  priceOf: (invId, itemId, factor, ln) => {
     const cur = InvoiceBook.current(invId); if (!cur) return null;
-    const l = cur.items.find(x => InvoiceBook._keyRet(x) === `${itemId}|${factor || 1}`);
+    const l = ln ? InvoiceBook.lines(invId, cur).find(z => z.ln === ln) : cur.items.find(x => InvoiceBook._keyRet(x) === `${itemId}|${factor || 1}`);
     return l ? l.sellPrice : null;
+  },
+
+  /* 🎁 باكجات الفاتورة: كام باكج كامل لسه يترجع، والفلوس اللى فاضلة من تمنه
+     ← [{ k, name, price, n, left (باكجات كاملة), value (تمنه كله), refunded (اللى اتردّ منه), lines }] */
+  bundlesOf: (invId) => {
+    const L = InvoiceBook.lines(invId), was = InvoiceBook.returnedByLine(InvoiceBook._inv(invId).id, L), id = InvoiceBook._inv(invId).id;
+    const byLn = new Map();
+    (Core.get().returns || []).filter(r => r.invoiceId === id).forEach(r => (r.items || []).forEach(it => { if (it.ln) byLn.set(it.ln, (byLn.get(it.ln) || 0) + (it.qty || 0) * (it.sellPrice || 0)); }));
+    return Bundles.view(L).filter(r => r.isBundle).map(g => ({
+      k: g.k, name: g.itemName, price: g.sellPrice, n: g.qty, lines: g.lines, partsText: g.partsText,
+      left: Math.max(0, Math.min(...g.lines.map(l => Math.floor((l.qty - was.get(l.ln)) / l.bundle.per + 1e-6)))),
+      value: InvoiceBook._m(g.lines.reduce((a, l) => a + InvoiceBook._p(l.qty * l.sellPrice), 0)),
+      refunded: InvoiceBook._m(InvoiceBook._p(g.lines.reduce((a, l) => a + (byLn.get(l.ln) || 0), 0)))
+    }));
+  },
+
+  /* ============================================================
+     ↩️ V20.6: returnPlan — مراجعة أصناف راجعة من فاتورة (المرتجع والتبديل والتابلت)
+     ============================================================
+     rows: صنف { id, qty, returnPrice, factor, _fromInv, ln? }
+           أو باكج كامل { bundleKey, qty (كام باكج), returnPrice (للباكج), _fromInv }
+     ← { ok, msg, lines (سطور جاهزة للتسجيل برقم سطرها), ask (أسعار محتاجة موافقة المدير) }
+     قاعدة 16: الكمية ماتزيدش عن الباقى من السطر • السعر = سعر الفاتورة، والمختلف بكود المدير.
+     🎁 الراجع من باكج: نصيبه من سعر الباكج هو المقترح، واللى شغال يقدر يغيّره (مفتاح bundleFreePrice)
+        طول ما اللى بيترد من الباكج كله مايعديش تمنه — فوق كده كود المدير. */
+  returnPlan: (rows) => {
+    const q = InvoiceBook._q, M = InvoiceBook._m, P = InvoiceBook._p, out = [], ask = [], cache = {}, bad = (msg) => ({ ok: false, msg, lines: [], ask: [] });
+    const book = (fi) => {
+      if (cache[fi]) return cache[fi];
+      const L = InvoiceBook.lines(fi), was = InvoiceBook.returnedByLine(fi, L);
+      return (cache[fi] = { L, left: new Map(L.map(l => [l.ln, q((l.qty || 0) - was.get(l.ln))])), money: new Map(InvoiceBook.bundlesOf(fi).map(g => [g.k, { g, back: P(g.refunded) }])) });
+    };
+    const from = (l) => Bundles.isLine(l) ? { fromBundle: l.bundle.name } : {};
+    /* الفلوس الراجعة من الباكج — ← true لو السعر الحر مسموح */
+    const pay = (B, l, amount, r, was) => {
+      const x = B.money.get(l.bundle.k); x.back += P(amount);
+      const over = x.back > P(x.g.value) + 1;
+      if (over && !r._priceOk) ask.push({ r, name: x.g.name, over: true, price: M(x.back), was: x.g.value });
+      else if (!over && !Bundles.freePrice() && was != null && !r._priceOk) ask.push({ r, name: r.name || x.g.name, price: r.returnPrice, was });
+    };
+    for (const r of (rows || [])) {
+      if (!r || !(r.qty > 0)) continue;
+      const fi = r._fromInv;
+      if (!fi) { out.push({ ...r }); continue; }
+      const B = book(fi), price = Math.max(0, parseFloat(r.returnPrice) || 0);
+      if (r.bundleKey) {
+        const G = Bundles.linesOf(B.L, r.bundleKey); if (!G.length) return bad('الباكج ده مش موجود فى الفاتورة');
+        const n = Math.round(r.qty), t = G[0].bundle;
+        if (Math.abs(n - r.qty) > 0.0001) return bad(`"${t.name}": الباكج بيترجع بعدد صحيح — لو راجع جزء منه رجّع الأصناف نفسها`);
+        const max = Math.max(0, Math.min(...G.map(l => Math.floor(B.left.get(l.ln) / l.bundle.per + 1e-6))));
+        if (n > max) return bad(max > 0 ? `"${t.name}": الباقى فى الفاتورة #${fi} ${max} باكج كامل بس` : `"${t.name}": مفيش باكج كامل باقى فى الفاتورة #${fi} — رجّع الأصناف اللى باقية منه`);
+        const sh = Bundles.share(G.map(l => l.sellPrice * l.bundle.per), P(price));
+        G.forEach((l, i) => {
+          const qty = q(l.bundle.per * n);
+          B.left.set(l.ln, q(B.left.get(l.ln) - qty));
+          out.push({ id: l.id, name: l.name, qty, returnPrice: Bundles._u6(sh[i] / 100 / l.bundle.per), sellPrice: l.sellPrice, buyPrice: l.buyPrice || 0, unit: l.unit || '', unitKey: l.unitKey, factor: l.factor || 1,
+            _fromInv: fi, ln: l.ln, bundle: { k: t.k, id: t.id, name: t.name, n, per: l.bundle.per, price: M(P(price)) } });
+        });
+        pay(B, G[0], price * n, r, Math.abs(price - t.price) > 0.001 ? t.price : null);
+        continue;
+      }
+      // صنف: برقم السطر، أو (الطلبات القديمة) السطر اللى سعره زيه الأول وبعدين بالترتيب
+      const f = r.factor || 1;
+      let cand = r.ln ? B.L.filter(l => l.ln === r.ln && l.id === r.id) : B.L.filter(l => InvoiceBook._keyRet(l) === `${r.id}|${f}`);
+      if (!cand.length) return bad(`"${r.name || 'الصنف'}" مش موجود فى الفاتورة #${fi}`);
+      if (cand.length > 1) {
+        const near = (l) => Math.abs(l.sellPrice - price) < 0.011 ? 0 : 1;
+        cand = cand.slice().sort((a, b) => near(a) - near(b));
+        const open = cand.filter(l => B.left.get(l.ln) > 0.0001); if (open.length) cand = open;
+      }
+      let need = r.qty; const have = q(cand.reduce((a, l) => a + Math.max(0, B.left.get(l.ln)) * (l.factor || 1) / f, 0));
+      if (need > have + 0.0001) return bad(`"${r.name || cand[0].name}": الباقى فى الفاتورة #${fi} ${UI.qty(have)} بس (المُباع ناقص اللى اترجع قبل كده)`);
+      for (const l of cand) {
+        const lf = l.factor || 1, take = q(Math.min(need, Math.max(0, B.left.get(l.ln)) * lf / f)); if (!(take > 0)) continue;
+        need = q(need - take); B.left.set(l.ln, q(B.left.get(l.ln) - take * f / lf));
+        const p0 = l.sellPrice * f / lf, changed = Math.abs(price - p0) > 0.0051;
+        if (Bundles.isLine(l) && !Bundles.partOn()) return bad(`🔒 "${l.name}" اتباع جوه "${l.bundle.name}" — الباكج بيترجع كله (الإعدادات ← الباكج)`);
+        // نفس سعر الفاتورة (المعروض متقرّب) ← الرقم الدقيق
+        const p1 = changed ? price : (Math.abs(price - p0) > 0 && Bundles.isLine(l) ? p0 : price);
+        out.push({ ...r, qty: take, returnPrice: p1, buyPrice: r.buyPrice != null ? r.buyPrice : (l.buyPrice || 0) * f / lf, ln: l.ln, ...from(l) });
+        if (Bundles.isLine(l)) pay(B, l, p1 * take, r, changed ? M(P(p0)) : null);
+        else if (Math.abs(price - p0) > 0.001 && !r._priceOk) ask.push({ r, name: r.name || l.name, price, was: p0 });
+        if (need <= 0.0001) break;
+      }
+    }
+    return { ok: true, lines: out, ask };
   },
 
   /* اتبعتت للعميل قبل كده؟ (من طابور رسايل الواتساب) */
@@ -231,12 +354,13 @@ const InvoiceEdit = {
     const lines = [], stock = [];
     keys.forEach(k => {
       const b = B.get(k) || [], a = A.get(k) || [];
-      const sig = (arr) => arr.map(l => `${InvoiceBook._q(l.qty)}@${InvoiceBook._p(l.sellPrice)}`).sort().join(',');
+      const sig = (arr) => arr.map(l => `${InvoiceBook._q(l.qty)}@${Math.round((l.sellPrice || 0) * 1e6)}`).sort().join(',');
       if (sig(b) === sig(a)) return;
       const qB = b.reduce((x, l) => x + (l.qty || 0), 0), qA = a.reduce((x, l) => x + (l.qty || 0), 0);
       const ref = b[0] || a[0];
       const origCost = b.length ? (b[0].buyPrice || 0) : null;
-      b.forEach(l => lines.push({ id: l.id, name: l.name, unit: l.unit || '', unitKey: l.unitKey, factor: l.factor || 1, qty: -InvoiceBook._q(l.qty), sellPrice: l.sellPrice, buyPrice: l.buyPrice || 0 }));
+      const tag = (l) => Bundles.isLine(l) ? { bundle: l.bundle } : {};   // 🎁 V20.6
+      b.forEach(l => lines.push({ ...tag(l), id: l.id, name: l.name, unit: l.unit || '', unitKey: l.unitKey, factor: l.factor || 1, qty: -InvoiceBook._q(l.qty), sellPrice: l.sellPrice, buyPrice: l.buyPrice || 0 }));
       a.forEach(l => {
         // الكمية اللى كانت موجودة بتكلفتها الأصلية، والزيادة بالتكلفة الحالية (قاعدة 13 و 16)
         let cost = l.buyPrice || 0;
@@ -247,7 +371,7 @@ const InvoiceEdit = {
           cost = qA > 0 ? Units._r((keep * origCost + extra * now) / qA, 4) : origCost;
           l.buyPrice = cost;
         }
-        lines.push({ id: l.id, name: l.name, unit: l.unit || '', unitKey: l.unitKey, factor: l.factor || 1, qty: InvoiceBook._q(l.qty), sellPrice: l.sellPrice, buyPrice: cost });
+        lines.push({ ...tag(l), id: l.id, name: l.name, unit: l.unit || '', unitKey: l.unitKey, factor: l.factor || 1, qty: InvoiceBook._q(l.qty), sellPrice: l.sellPrice, buyPrice: cost });
       });
       const dq = InvoiceBook._q(qA - qB);
       if (Math.abs(dq) > 0.0001 && ref.id) stock.push({ id: ref.id, name: ref.name, unit: ref.unit || '', factor: ref.factor || 1, qty: dq });
@@ -270,6 +394,19 @@ const InvoiceEdit = {
     };
   },
 
+  /* 🔢 V20.6: السطر اللى جاى من غير رقم ← رقم السطر القديم اللى زيه (لو لسه فاضى)، وإلا رقم جديد عمره ما اتكرر */
+  _number: (invId, before, after) => {
+    const used = new Set(after.map(l => l.ln).filter(Boolean)), plain = (l) => `${l.id}|${l.unitKey || 'base'}|${l.factor || 1}`;
+    const inv = InvoiceBook._inv(invId);
+    let max = Math.max(0, (inv.items || []).length, ...before.map(l => l.ln || 0), ...used);
+    InvoiceBook.editsOf(invId).forEach(e => [...e.before.items, ...e.after.items].forEach(l => { max = Math.max(max, l.ln || 0); }));
+    after.forEach(l => {
+      if (l.ln) return;
+      const b = before.find(x => !used.has(x.ln) && plain(x) === plain(l) && !Bundles.isLine(x) && !Bundles.isLine(l));
+      l.ln = b ? b.ln : ++max; used.add(l.ln);
+    });
+  },
+
   save: async (p) => {
     if (typeof Core.canWrite === 'function' && !Core.canWrite()) throw new Error('البرنامج مش قادر يحفظ — المساحة امتلت');   // 🛡️ V19.9
     const S = Core.get();
@@ -280,23 +417,28 @@ const InvoiceEdit = {
     const reason = String(p.reason || '').trim();
     if (!reason) { UI.toast('📝 اكتب سبب التعديل (ولو كلمة)', 'error'); return null; }
     const after = (p.items || []).filter(l => !l._removed && InvoiceBook._q(l.qty) > 0).map(l => ({
-      id: l.id, name: l.name, qty: InvoiceBook._q(l.qty), sellPrice: InvoiceBook._m(InvoiceBook._p(l.sellPrice)), buyPrice: l.buyPrice || 0,
-      unit: l.unit || '', unitKey: l.unitKey || 'base', factor: l.factor || 1, ...(l.service ? { service: l.service } : {})
+      id: l.id, name: l.name, qty: InvoiceBook._q(l.qty), sellPrice: Bundles.isLine(l) ? l.sellPrice : InvoiceBook._m(InvoiceBook._p(l.sellPrice)), buyPrice: l.buyPrice || 0,
+      unit: l.unit || '', unitKey: l.unitKey || 'base', factor: l.factor || 1, ...(l.service ? { service: l.service } : {}),
+      ...(l.ln ? { ln: l.ln } : {}), ...(Bundles.isLine(l) ? { bundle: { ...l.bundle } } : {})
     }));
     if (!after.length) { UI.toast('❌ الفاتورة مينفعش تبقى فاضية — لو العميل رجّع كل حاجة اعمل مرتجع', 'error'); return null; }
-    // الكمية ماتنزلش عن اللى اترجع
-    const ret = InvoiceBook.returned(inv.id);
-    for (const k of Object.keys(ret)) {
-      const q = after.filter(l => InvoiceBook._keyRet(l) === k).reduce((a, l) => a + l.qty, 0);
-      if (q + 0.0001 < ret[k]) { const nm = (cur.items.find(l => InvoiceBook._keyRet(l) === k) || {}).name || ''; UI.toast(`❌ "${nm}": اترجع منه ${ret[k]} قبل كده — الكمية ماتنزلش عن كده`, 'error'); return null; }
+    const before = InvoiceBook.lines(inv, cur).map(l => ({ ...l }));
+    InvoiceEdit._number(inv.id, before, after);
+    // الكمية ماتنزلش عن اللى اترجع (لكل سطر)
+    const was = InvoiceBook.returnedByLine(inv.id, before);
+    for (const b of before) {
+      const r = was.get(b.ln); if (!(r > 0)) continue;
+      const a = after.find(l => l.ln === b.ln), q = a ? a.qty * (a.factor || 1) / (b.factor || 1) : 0;
+      if (q + 0.0001 < r) { UI.toast(`❌ "${b.name}": اترجع منه ${UI.qty(r)} قبل كده — الكمية ماتنزلش عن كده`, 'error'); return null; }
     }
-    const before = cur.items.map(l => ({ ...l }));
     const d = InvoiceEdit.diff(before, after);
     if (!d.lines.length) { UI.toast('مفيش أى تغيير فى الفاتورة', 'info'); return null; }
     // المخزن كفاية للزيادة؟
-    for (const s of d.stock) if (s.qty > 0) {
+    const more = {};   // نفس الصنف ممكن يبقى فى كذا سطر (لوحده وجوه باكج)
+    d.stock.forEach(s => { more[s.id] = (more[s.id] || 0) + s.qty * s.factor; });
+    for (const s of d.stock) if (more[s.id] > 0) {
       const it = S.inventory.find(i => i.id === s.id);
-      if (it && it.qty + 0.0001 < s.qty * s.factor) { UI.toast(`❌ "${s.name}": المخزن مش كفاية (المتاح ${Units.fmtQty(it)})`, 'error'); return null; }
+      if (it && it.qty + 0.0001 < more[s.id]) { UI.toast(`❌ "${s.name}": المخزن مش كفاية (المتاح ${Units.fmtQty(it)})`, 'error'); return null; }
     }
     const pv = InvoiceEdit.preview(inv.id, after);
     const cust = inv.customerId ? S.customers.find(c => c.id === inv.customerId) : null;
@@ -373,8 +515,8 @@ const InvoiceEdit = {
 
   /* اللى اتغيّر سطر بسطر (للكشف والرسالة والسجل) */
   changes: (rec) => {
-    const K = InvoiceBook.key;
-    const B = new Map(rec.before.items.map(l => [K(l), l])), A = new Map(rec.after.items.map(l => [K(l), l]));
+    const K = (l) => l.isBundle ? 'B' + l.k : InvoiceBook.key(l);   // 🎁 الباكج سطر واحد بسعره على بعضه
+    const map = (items) => new Map(Bundles.view(items).map(l => [K(l), l])), B = map(rec.before.items), A = map(rec.after.items);
     const rows = [];
     A.forEach((a, k) => {
       const b = B.get(k);

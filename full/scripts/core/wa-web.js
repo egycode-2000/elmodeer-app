@@ -196,6 +196,29 @@ const WaWeb = {
     return true;
   },
 
+  /* 📎 V20.6: افتح الشات واستنى لحد ما خانة الكتابة تظهر ← الملف يتلزق لوحده، ويفضل «إرسال».
+     لو الشات مافتحش (مش مربوط أو النت بطىء) ← بنفتح مكان الملف عشان يتسحب بالإيد */
+  _fileJob: 0,
+  FILE_WAIT_MS: 45000,
+  openChatWithFile: (phone, text, path, ctx) => {
+    if (!WaWeb.openChat(phone, text, ctx)) return false;
+    const job = ++WaWeb._fileJob, end = Date.now() + WaWeb.FILE_WAIT_MS, api = WaWeb.api();
+    const byHand = () => {
+      if (window.egycode && window.egycode.showItem) window.egycode.showItem(path);
+      UI.toast('📄 الملف جاهز وفتحتلك مكانه — اسحبه وافلته فى الشات', 'info');
+    };
+    const tick = async () => {
+      if (job !== WaWeb._fileJob) return;                      // اتبعتت رسالة تانية بعدها
+      let r = null; try { r = api.chatReady ? await api.chatReady() : null; } catch (_) {}
+      if (job !== WaWeb._fileJob) return;
+      if (r && r.ready) return (await WaWeb.attachFile(path)) || byHand();
+      if (!r || r.state === 'qr' || Date.now() > end) return byHand();
+      setTimeout(tick, 700);
+    };
+    setTimeout(tick, 1500);   // الصفحة القديمة تلحق تتقفل
+    return true;
+  },
+
   /* 📎 حط ملف فى الشات المفتوح (لصق) */
   attachFile: async (path) => {
     if (!WaWeb.available() || !path) return false;

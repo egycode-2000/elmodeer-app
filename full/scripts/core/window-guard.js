@@ -22,7 +22,7 @@ const WindowGuard = {
   /* 🔒 إجبارية: لازم رد من الزراير اللى جواها */
   NEVER: ['loginOverlay', 'exitBackupModal', 'exitUploadModal', 'rescueModal', 'updModal'],
   /* الدوس على الزراير جواها بيغيّر شغل لسه مااتحفظش (أصناف فى سلة مثلاً) ← بيتحسب زى الكتابة */
-  WORK: ['itemFormModal', 'purchaseModal', 'purchaseReturnModal', 'exchangeModal', 'retPickerModal'],
+  WORK: ['itemFormModal', 'purchaseModal', 'purchaseReturnModal', 'exchangeModal', 'retPickerModal', 'bundleFormModal'],
   /* اللى بيتكتب فيها بحث أو فلتر أو بيتحفظ أول بأول ← مفيش حاجة تضيع */
   SAVED: ['privacyModal', 'secretPanel', 'personModal', 'detailsModal', 'iePick', 'dashCollectPicker', 'dashSupPicker', 'stockCountModal'],
 

@@ -68,7 +68,7 @@ const ExpensesModule = {
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="border rounded-lg p-4">
-            <label class="form-label text-green-700">📥 إيداع أموال من الخارج</label>
+            <label class="form-label text-green-700">📥 إيداع (من صاحب المعرض أو أى مصدر تانى)</label>
             <select id="cash_dep_method" class="form-select form-input-sm mb-2">${methodOpts}</select>
             <div class="flex gap-2"><input type="number" id="cash_dep" class="form-input" placeholder="القيمة" min="0"><button class="btn btn-success" onclick="ExpensesModule.deposit()">إيداع</button></div>
           </div>
@@ -419,16 +419,16 @@ const ExpensesModule = {
     UI.toast('✅ اتسجّل المصروف', 'success'); ExpensesModule.render();
   },
 
+  /* ➕ V20.6: نفس نافذة الإيداع بتاعة «الحسابات» (بالبنود) — مكان واحد بيسجّل */
   deposit: () => {
     const a = parseFloat(document.getElementById('cash_dep').value) || 0;
-    const method = document.getElementById('cash_dep_method')?.value || 'cash';
-    if (a <= 0) return UI.toast('أدخل قيمة صحيحة', 'error');
-    PayMethods.credit(method, a, {
-      type: 'إيداع خارجي', kind: 'external-deposit',
-      description: `إيداع من الخارج — ${PayMethods.shortName(method)}`
-    });
-    Core.log('إيداع', `${UI.cur(a)} (${PayMethods.shortName(method)})`);
-    Core.save(); UI.toast(`تم إيداع المبلغ في ${PayMethods.shortName(method)}`, 'success'); ExpensesModule.render();
+    AccountsModule.openDeposit(null, document.getElementById('cash_dep_method')?.value || 'cash', a);
+  },
+  /* طلب إيداع قديم كان مستنى من تابلت قبل 20.6 ← بيتسجّل «من غير بند» */
+  _depositOld: () => {
+    const r = Deposits.create({ method: document.getElementById('cash_dep_method')?.value || 'cash', amount: document.getElementById('cash_dep')?.value });
+    if (!r.ok) return UI.toast(r.msg, 'error');
+    Core.save(); UI.toast('✅ اتسجّل الإيداع', 'success');
   },
 
   withdraw: () => {

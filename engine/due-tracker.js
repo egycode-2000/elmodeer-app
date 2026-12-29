@@ -195,8 +195,8 @@ const DueTracker = {
     const text = WaEvents.tpl(key, vars, c);
     const mode = WaEvents.mode(key) === 'off' ? 'manual' : WaEvents.mode(key);
     if (WaEvents.optedOut(c.id)) { UI.toast(`🔕 ${c.name} طالب مايتبعتلوش رسايل`, 'info'); }
-    else if (mode === 'auto' && UI.waBridgeReady() && c.phone) UI.waSend(c.phone, text, { name: c.name, customerId: c.id, label: `تذكير آجل — ${c.name}`, skipPreview: true });
-    else MsgPreview.open({ phone: c.phone || '', body: text, name: c.name, opts: { customerId: c.id, label: `تذكير آجل — ${c.name}`, refType: 'due', refId: inv.id } });
+    else if (mode === 'auto' && UI.waBridgeReady() && c.phone) UI.waSend(c.phone, text, { name: c.name, customerId: c.id, label: `تذكير آجل — ${c.name}`, skipPreview: true, doc: SendKit.seal({ kind: 'reminder', id: c.id }, c.id), format: SendKit.format('reminder', c.id) });
+    else MsgPreview.open({ phone: c.phone || '', body: text, name: c.name, opts: { customerId: c.id, label: `تذكير آجل — ${c.name}`, refType: 'due', refId: inv.id, doc: { kind: 'reminder', id: c.id }, format: SendKit.format('reminder', c.id) } });
     group.forEach(v => {
       if (!v.due) v.due = { status: 'open', count: 0 };
       const d = DueTracker.daysUntil(v.dueDate);

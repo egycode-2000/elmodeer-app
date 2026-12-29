@@ -128,10 +128,10 @@ const StatementBook = {
       const p = parseFloat(l[key]) || 0, u = Explain.unitOf(l);
       return u === 'قطعة' ? M(p) : `${M(p)} لل${u}`;
     };
-    const itemRows = (lines, key) => (lines || []).map(l => {
+    const itemRows = (lines, key) => Bundles.view(lines).map(l => {
       const amt = Math.round((parseFloat(l.qty) || 0) * (parseFloat(l[key]) || 0) * 100) / 100;
       if (l.service === 'fee') return { cls: 'item', desc: l.name || 'رسوم تحويل', qty: '', price: '', amount: M(amt), n: amt };
-      return { cls: 'item', desc: l.name, qty: `${Explain.qty(l.qty)} ${Explain.unitOf(l)}`, price: unitPrice(l, key), amount: M(amt), n: amt };
+      return { cls: 'item', desc: Bundles.label(l), qty: `${Explain.qty(l.qty)} ${Explain.unitOf(l)}`, price: unitPrice(l, key), amount: M(amt), n: amt };
     });
     const loanKind = (e) => (e.meta && e.meta.kindLabel) ? ` (${e.meta.kindLabel})` : '';
     const days = [];
@@ -156,7 +156,7 @@ const StatementBook = {
         let block = null;
         if (t === 'sale' && e.refType === 'invoice') {
           const v = inv(e.refId);
-          block = { kind: 'inv', key, title: `🧾 فاتورة رقم ${e.refId}`, amount: add, lines: v ? itemRows(v.items, 'sellPrice') : [], count: v ? (v.items || []).length : 0, note: e.note || (v && v.note) || '' };
+          block = { kind: 'inv', key, title: `🧾 فاتورة رقم ${e.refId}`, amount: add, lines: v ? itemRows(v.items, 'sellPrice') : [], count: v ? Bundles.view(v.items).length : 0, note: e.note || (v && v.note) || '' };
         } else if (t === 'purchase') {
           const x = supply(e.refId);
           const lines = x && x.items ? x.items : (x ? [{ name: x.productName, qty: x.qty, buyPrice: x.unitCost || x.buyPrice, unit: x.unit }] : []);
@@ -188,7 +188,7 @@ const StatementBook = {
           cls = 'ret';
           const r = t === 'saleReturn' ? ret(e.refId) : null;
           title = t === 'saleReturn' ? `↩️ مرتجع رقم ${e.refId || ''}`.trim() : `↩️ مرتجع مشتريات رقم ${e.refId || ''}`.trim();
-          if (r && r.items) sub = r.items.map(l => `${Explain.qty(l.qty)} ${Explain.unitOf(l)} ${l.name}`).join(' • ');
+          if (r && r.items) sub = Bundles.view(r.items).map(l => `${Explain.qty(l.qty)} ${Explain.unitOf(l)} ${Bundles.label(l)}`).join(' • ');
         } else if (t === 'purchase') {
           title = `💵 دفعناله مع فاتورة الشراء رقم ${e.refId || ''}`.trim(); sub = '';
         } else if (t === 'loanIn' || t === 'loanOut') {

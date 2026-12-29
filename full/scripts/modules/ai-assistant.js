@@ -772,7 +772,7 @@ const AIBrain = {
             { label: 'الربح الإجمالي', value: grossProfit, color: 'gold', isMoney: true },
             { label: 'المصروفات', value: exps, color: 'red', isMoney: true },
             { label: 'مرتجعات وهالك', value: PL.returnsLoss + PL.wasteLoss, color: 'red', isMoney: true }
-          ],
+          ].concat(PL.otherIncome > 0.004 ? [{ label: 'إيراد تانى', value: PL.otherIncome, color: 'green', isMoney: true }] : []),
           narrative: netProfit > 0
             ? `الحمد لله، ربحان ${UI.cur(netProfit)} ${range.label}. هامش الربح ${sales > 0 ? ((netProfit / sales) * 100).toFixed(1) : 0}% من المبيعات.`
             : netProfit < 0

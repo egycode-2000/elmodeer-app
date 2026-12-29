@@ -44,6 +44,15 @@ const MsgPreview = {
      ============================================================ */
   open: (item) => {
     item = Object.assign({ phone: '', body: '', name: '', opts: {} }, item || {});
+    // 📨 V20.6: رسالة ليها ورقة ← الكلام والشكل لكل اختيار لوحده
+    const o = item.opts || {};
+    if (o.doc && typeof SendKit !== 'undefined') {
+      const doc = SendKit.seal(o.doc, o.customerId), p = SendPapers.build(doc);
+      item.fmt = p && o.format === 'pdf' ? 'pdf' : 'text';
+      item.paper = p; item.opts = Object.assign({}, o, { doc });
+      item.bodies = { text: item.body, pdf: (p && p.caption) || item.body };
+      item.body = item.bodies[item.fmt];
+    }
     if (MsgPreview._cur) {
       MsgPreview._queue.push(item);
       MsgPreview._updateCounter();
@@ -64,11 +73,6 @@ const MsgPreview = {
   _show: (item) => {
     MsgPreview._cur = item;
     document.getElementById('msgPreviewModal')?.remove();
-
-    const ready = (typeof UI !== 'undefined' && UI.waBridgeReady) ? UI.waBridgeReady() : false;
-    const route = ready
-      ? '<span style="background:#D9FDD3;color:#128C7E;border:1px solid #25D366;border-radius:20px;padding:3px 12px;font-size:11px;font-weight:800;">📲 هتتبعت من جوه البرنامج</span>'
-      : '<span style="background:#FFF4E5;color:#92400e;border:1px solid #f59e0b;border-radius:20px;padding:3px 12px;font-size:11px;font-weight:800;">⚠️ هيتفتح واتساب برّه — شغّل الجسر</span>';
 
     const esc = (s) => (typeof UI !== 'undefined' && UI.esc) ? UI.esc(s) : String(s);
     const m = document.createElement('div');
@@ -92,13 +96,14 @@ const MsgPreview = {
             style="background:transparent;border:none;color:#fff;font-size:22px;cursor:pointer;line-height:1;">✕</button>
         </div>
 
+        <div id="mpvTabs"></div>
         <!-- الجسم -->
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:14px 16px;overflow:auto;flex:1 1 auto;">
           <div style="display:flex;flex-direction:column;min-width:0;">
             <label class="form-label" style="font-weight:800;">📞 رقم الواتساب</label>
             <input id="mpvPhone" class="form-input" style="direction:ltr;text-align:left;font-weight:800;margin-bottom:10px;"
                    placeholder="01xxxxxxxxx" value="${esc(item.phone || '')}">
-            <label class="form-label" style="font-weight:800;">✏️ نص الرسالة <span style="font-weight:600;font-size:11px;color:var(--text-secondary);">— تقدر تعدّل فيه</span></label>
+            <label class="form-label" style="font-weight:800;"><span id="mpvBodyLbl">✏️ نص الرسالة</span> <span style="font-weight:600;font-size:11px;color:var(--text-secondary);">— تقدر تعدّل فيه</span></label>
             <textarea id="mpvBody" class="form-input" spellcheck="false"
               style="flex:1;min-height:300px;font-family:inherit;font-size:13px;line-height:1.8;resize:vertical;padding:10px;"
               oninput="MsgPreview._refresh()">${esc(item.body || '')}</textarea>
@@ -110,7 +115,7 @@ const MsgPreview = {
           <div style="display:flex;flex-direction:column;min-width:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
               <label class="form-label" style="font-weight:800;margin:0;">📱 زى ما العميل هيشوفها</label>
-              ${route}
+              <span id="mpvRoute"></span>
             </div>
             <div id="mpvBubbleWrap" style="flex:1;overflow:auto;border-radius:10px;"></div>
             <div id="mpvWarn" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:#FEF2F2;color:#991b1b;font-size:12px;font-weight:700;"></div>
@@ -124,19 +129,60 @@ const MsgPreview = {
                    onchange="MsgPreview.setEnabled(this.checked)">
             عاين قبل كل إرسال
           </label>
+          ${item.paper && SendKit._person(item.opts.customerId) && SendKit.both() && SendKit.remembers() ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer;">
+            <input type="checkbox" id="mpvFav" ${item.opts.picked ? 'checked' : ''}> ⭐ افتكر اختيار ${esc(SendKit._person(item.opts.customerId).type === Core.SUPPLIER_TYPE ? 'المورد' : 'العميل')} ده</label>` : ''}
           <button class="btn btn-secondary" onclick="MsgPreview.cancel()">إلغاء</button>
           <button id="mpvSkip" class="btn btn-secondary" style="display:none;" onclick="MsgPreview.skip()">⏭️ تخطّى</button>
           <button id="mpvSendAll" class="btn" style="display:none;background:#128C7E;color:#fff;border:none;font-weight:800;" onclick="MsgPreview.sendAll()">📲 ابعت الكل</button>
           ${(typeof Demo !== 'undefined' && Demo.active())
             ? '<span style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:8px;padding:6px 12px;font-weight:900;font-size:12px;">🧪 وضع تجريبى — الإرسال متوقف</span>'
-            : '<button class="btn" style="background:#25D366;color:#fff;border:none;font-weight:900;padding-inline:22px;" onclick="MsgPreview.send()">📲 إرسال</button>'}
+            : '<button class="btn" style="background:#25D366;color:#fff;border:none;font-weight:900;padding-inline:22px;" id="mpvSend" onclick="MsgPreview.send()">📲 إرسال</button>'}
         </div>
       </div>`;
     document.body.appendChild(m);
 
+    MsgPreview._tabs();
     MsgPreview._refresh();
     MsgPreview._updateCounter();
     setTimeout(() => document.getElementById(item.phone ? 'mpvBody' : 'mpvPhone')?.focus(), 30);
+  },
+
+  /* ---------- 💬📄 V20.6: رسالة نصية ولا PDF ---------- */
+  _tabs: () => {
+    const it = MsgPreview._cur, box = document.getElementById('mpvTabs'); if (!it || !box) return;
+    const pdf = it.fmt === 'pdf';
+    const r = document.getElementById('mpvRoute'), [txt, ok] = SendKit.route(it.fmt || (it.opts && it.opts.media ? 'pdf' : 'text'));
+    if (r) { r.textContent = txt; r.style.cssText = `background:${ok ? '#D9FDD3' : '#FFF4E5'};color:${ok ? '#128C7E' : '#92400e'};border:1px solid ${ok ? '#25D366' : '#f59e0b'};border-radius:20px;padding:3px 12px;font-size:11px;font-weight:800;`; }
+    box.className = it.paper && SendKit.both() ? 'sk-tabs' : '';
+    box.innerHTML = it.paper && SendKit.both() ? `<button type="button" class="${pdf ? '' : 'on t'}" onclick="MsgPreview.setFormat('text')">${SendKit.FMT.text}</button><button type="button" class="${pdf ? 'on' : ''}" onclick="MsgPreview.setFormat('pdf')">${SendKit.FMT.pdf}</button>` : '';
+    const l = document.getElementById('mpvBodyLbl'); if (l) l.textContent = pdf ? '✏️ الكلام اللى بيروح مع الملف' : '✏️ نص الرسالة';
+    const s = document.getElementById('mpvSend'); if (s) s.textContent = pdf ? '📲 ابعت الـ PDF' : '📲 إرسال';
+  },
+  setFormat: (f) => {
+    const it = MsgPreview._cur, ta = document.getElementById('mpvBody');
+    if (!it || !it.paper || it.fmt === f || !ta) return;
+    it.bodies[it.fmt] = ta.value;            // اللى اتعدّل بيفضل لو رجع للتبويب ده
+    it.fmt = f; ta.value = it.bodies[f];
+    const fav = document.getElementById('mpvFav'); if (fav) fav.checked = true;   // بدّل بإيده = اختيار
+    MsgPreview._tabs(); MsgPreview._refresh();
+  },
+  /* الورقة زى ما العميل هيستلمها (نفس صفحة الـ PDF بالظبط) */
+  _paper: (wrap, full) => {
+    const p = MsgPreview._cur.paper;
+    let cap = wrap.querySelector('.cap');
+    if (!cap) {
+      wrap.innerHTML = `<div class="sk-paper"><div class="bub"><div class="pg"><iframe title="معاينة الورقة" tabindex="-1"></iframe></div>
+        <div class="nm"><b>PDF</b><span>${UI.esc(PrintKit._safeName(p.file))}.pdf</span></div><div class="cap"></div></div></div>`;
+      cap = wrap.querySelector('.cap');
+      const pg = wrap.querySelector('.pg'), f = wrap.querySelector('iframe');
+      const fit = () => { try {
+        const k = Math.max(0.3, (pg.clientWidth || 400) / 794), h = Math.max(1123, f.contentDocument ? f.contentDocument.documentElement.scrollHeight : 0);
+        f.style.height = h + 'px'; f.style.transform = `scale(${k})`; f.style.marginBottom = `${Math.round(h * k - h)}px`;
+      } catch (_) {} };
+      f.onload = fit; fit();
+      f.srcdoc = PrintKit.page(p.html, { css: (p.css || '') + 'body{padding:36px}' });
+    }
+    cap.innerHTML = MsgVars.toHTML(full);
   },
 
   /* ---------- تحديث الفقاعة وانت بتكتب ---------- */
@@ -146,7 +192,8 @@ const MsgPreview = {
     if (!wrap) return;
     const full = (typeof Brand !== 'undefined' && Brand.compose)
       ? Brand.compose(body, MsgPreview._ctx()) : body;
-    wrap.innerHTML = (typeof MsgVars !== 'undefined')
+    if (MsgPreview._cur && MsgPreview._cur.fmt === 'pdf') MsgPreview._paper(wrap, full);
+    else wrap.innerHTML = (typeof MsgVars !== 'undefined')
       ? MsgVars.bubbleHTML(full)
       : `<pre style="white-space:pre-wrap;">${full}</pre>`;
 
@@ -186,6 +233,11 @@ const MsgPreview = {
       name: item.name || (item.opts && item.opts.name) || '',
       label: (item.opts && item.opts.label) || item.name || ''
     });
+    if (item.paper) {   // 📨 V20.6: الشكل اللى على التبويب ده + «افتكر اختيار العميل»
+      const fav = item === MsgPreview._cur ? document.getElementById('mpvFav') : null;
+      opts.format = item.fmt; opts.picked = !!(fav && fav.checked);
+      if (item.fmt === 'pdf') { opts.pdfBody = body; body = item.bodies.text; }
+    } else delete opts.doc;
     return UI.waSend(phone, body, opts);
   },
 

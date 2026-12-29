@@ -64,11 +64,11 @@ const Explain = {
      ============================================================ */
   items: (lines, priceKey) => {
     priceKey = priceKey || 'sellPrice';
-    return (lines || []).map((l, i) => {
+    return Bundles.view(lines).map((l, i) => {   // 🎁 V20.6: الباكج سطر بسعره على بعضه وتحته أصنافه
       const unit = Explain.unitOf(l);
       const price = parseFloat(l[priceKey]) || 0;
       const total = (parseFloat(l.qty) || 0) * price;
-      return `${Explain.NUMS[i] || (i + 1) + '.'} *${l.name}*\n` +
+      return `${Explain.NUMS[i] || (i + 1) + '.'} *${l.name}*\n` + (l.note ? `     ${l.note}\n` : '') +
              `     الكمية: ${Explain.qty(l.qty)} ${unit}\n` +
              `     سعر ال${unit}: ${Explain.money(price)}\n` +
              `     ثمنها: *${Explain.money(total)}*`;

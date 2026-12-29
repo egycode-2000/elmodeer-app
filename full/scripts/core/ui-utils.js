@@ -247,14 +247,21 @@ const UI = {
 
     // 🛡️ متغيّر مش متبدّل معناه إن العميل هيستلم {name} حرفياً —
     // ده بيفضح البرنامج، فبنوقف الإرسال ونقول للمستخدم فين المشكلة
+    // 📄 V20.6: رسالة معاها ورقة PDF ← الكلام اللى بيروح جنب الملف (SendKit)
+    const asPdf = !!(opts.doc && opts.format === 'pdf' && !opts.media);
+    const text = message;
+    if (asPdf) message = opts.pdfBody || SendKit.caption(opts.doc) || message;
+
     const left = UI.unfilledVars(message);
     if (left.length && !opts.allowUnfilled) {
       UI.toast(`⚠️ القالب فيه متغيّر مش متبدّل: ${left.join(' ')} — راجع القالب في الإعدادات`, 'error');
       return false;
     }
+    if (asPdf) { SendKit.dispatch({ phone: num, text, body: message, opts }); return true; }
+    if (opts.doc && opts.picked) SendKit.remember(opts.customerId, 'text');
 
     // 1️⃣ الجسر الداخلى
-    if (typeof WhatsApp !== 'undefined' && WhatsApp.cfg && WhatsApp.cfg().enabled) {
+    if (UI.waBridgeReady()) {
       const res = WhatsApp.enqueue({
         to: num,
         body: message || '',
@@ -279,7 +286,11 @@ const UI = {
     const full = (typeof Brand !== 'undefined' && Brand.compose)
       ? Brand.compose(message || '', { name: opts.name || UI._nameFromLabel(opts.label), customerId: opts.customerId })
       : (message || '');
-    // 📄 V19.8: فيه ملف ومفيش ربط تلقائى ← الملف اتحفظ، بنفتح مكانه عشان تسحبه فى الشات
+    // 📎 V20.6: فيه ملف ومفيش ربط تلقائى ← الشات بيتفتح والملف بيتلزق فيه لوحده، ويفضل «إرسال»
+    if (opts.media && typeof WaWeb !== 'undefined' && WaWeb.available()) {
+      return WaWeb.openChatWithFile(num, full, opts.media, { customerId: opts.customerId, name: opts.name || UI._nameFromLabel(opts.label) });
+    }
+    // 📄 V19.8: واتساب برّه البرنامج ← بنفتح مكان الملف عشان تسحبه فى الشات
     if (opts.media) {
       if (window.egycode && window.egycode.showItem) window.egycode.showItem(opts.media);
       UI.toast('📄 الملف اتحفظ وفتحتلك مكانه — اسحبه وافلته فى الشات', 'info');
@@ -375,18 +386,17 @@ const UI = {
     options += `<button class="btn w-full mb-2" style="background:#25D366;color:white;border:none;font-weight:800;text-align:right;padding:12px 14px;"
       onclick="UI._waAction('message', ${contactId})">💬 إرسال رسالة (من القوالب)</button>`;
     // 2) كشف الحساب
-    if (!pvHide) options += `<button class="btn w-full mb-2" style="background:#2563EB;color:white;border:none;font-weight:800;text-align:right;padding:12px 14px;"
-      onclick="UI._waAction('statement', ${contactId})">📊 إرسال كشف الحساب</button>`;
+    // 📨 V20.6: اللى ليه ورقة بيظهر بالاختيارين (رسالة نصية أو PDF)
+    const duo = (action, doc, label, extra) => `<div class="sk-row"><div class="sk-h" style="text-align:right;margin:8px 0 6px;">${label}</div>${SendKit.btns({ fn: 'UI._waAction', args: `'${action}',${contactId},${extra || 'null'}`, doc, cid: contactId, label: '' })}</div>`;
+    if (!pvHide) options += duo('statement', 'statement', '📒 كشف الحساب');
     // 3) تذكير بالمديونية (لو عليه فلوس)
     if (bal > 0.01 && !pvHide) {
-      options += `<button class="btn w-full mb-2" style="background:#dc2626;color:white;border:none;font-weight:800;text-align:right;padding:12px 14px;"
-        onclick="UI._waAction('reminder', ${contactId})">🔔 تذكير بالمديونية (${UI.cur(info.amount)})</button>`;
+      options += duo('reminder', 'reminder', `🔔 تذكير بالمديونية (${UI.cur(info.amount)})`);
     }
     // 4) الفاتورة الأخيرة (لو فيه فاتورة في السياق أو للعميل فواتير)
     const lastInv = ctx.invoice || (S.invoices || []).filter(v => v.customerId === contactId).sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
     if (lastInv) {
-      options += `<button class="btn w-full mb-2" style="background:#8b5cf6;color:white;border:none;font-weight:800;text-align:right;padding:12px 14px;"
-        onclick="UI._waAction('invoice', ${contactId}, ${lastInv.id})">🧾 إرسال الفاتورة الأخيرة (#${lastInv.id})</button>`;
+      options += duo('invoice', 'invoice', `🧾 الفاتورة الأخيرة (#${lastInv.id})`, lastInv.id);
     }
 
     const old = document.getElementById('waMenuModal');
@@ -409,17 +419,17 @@ const UI = {
   },
 
   // ينفّذ الخيار المختار من نافذة الواتساب
-  _waAction: (action, contactId, invoiceId) => {
+  _waAction: (action, contactId, invoiceId, format, typed) => {
     const S = Core.get();
     const c = S.customers.find(x => x.id === contactId);
     const showroom = S.settings.showroomName || '';
-    let phone = c ? (c.phone || '') : '';
+    let phone = typed || (c ? (c.phone || '') : '');   // typed = الرقم اللى اتكتب دلوقتى (حتى لو مااتحفظش)
     const name = c ? c.name : 'عميل';
 
     // 📵 لو مفيش رقم: نفتح Modal نسأل بيه
     // (الـ prompt() مش شغّال أصلاً فى Electron — كان بيرجع null على طول)
     if (!phone) {
-      return UI._waAskPhone(action, contactId, invoiceId, name);
+      return UI._waAskPhone(action, contactId, invoiceId, name, format);
     }
 
     const bal = (c && typeof ContactLedger !== 'undefined') ? ContactLedger.calculateBalance(c.id) : 0;
@@ -442,15 +452,17 @@ const UI = {
       msg = UI.fillTemplate(M.customerDebtReminder || 'تذكير: عليكم {amount}\n{showroom}',
         { name, amount: UI.cur(info.amount), showroom });
     } else if (action === 'invoice') {
-      const inv = (S.invoices || []).find(v => v.id === invoiceId);
-      if (inv) {
-        // 📲 V9: نفس الفاتورة المفسّرة اللى بتتبعت من شاشة البيع
-        msg = (typeof InvoiceTemplate !== 'undefined') ? InvoiceTemplate.render(inv)
-          : `🧾 فاتورة #${inv.id}\nالإجمالي: ${UI.cur(inv.total)}`;
-      }
+      // 🧾 V20.6: نفس مسار الفاتورة فى كل الشاشات (رسالة أو PDF)
+      document.getElementById('waMenuModal')?.remove();
+      return InvoiceSend.send(invoiceId, format, typed);
     }
 
     document.getElementById('waMenuModal')?.remove();
+    // 📨 الكشف والتذكير ليهم ورقة ← رسالة نصية أو PDF
+    if (c && (action === 'statement' || action === 'reminder')) {
+      return SendKit.send({ doc: { kind: action, id: contactId }, text: msg, phone: UI.normalizePhone(phone), name, customerId: contactId, format,
+        label: `${action === 'statement' ? 'كشف حساب' : 'تذكير بالمديونية'} — ${name}`, refType: action, refId: contactId });
+    }
     UI.whatsappPreview(UI.normalizePhone(phone), msg, name, { customerId: contactId });
   },
 
@@ -485,7 +497,9 @@ const UI = {
      📵 _waAskPhone — Modal لطلب رقم واتساب لو العميل مسجّل من غير رقم
      بديل الـ prompt() اللى مش بيشتغل فى Electron.
      ============================================================ */
-  _waAskPhone: (action, contactId, invoiceId, name) => {
+  _waAskPhone: (action, contactId, invoiceId, name, format) => {
+    const go = `UI._waAskPhoneDo('${action}', ${contactId}, ${invoiceId || 'null'}, ${format ? `'${format}'` : 'null'})`;
+    const known = !!Core.get().customers.find(x => x.id === contactId);
     const old = document.getElementById('waAskPhoneModal');
     if (old) old.remove();
     const modal = document.createElement('div');
@@ -504,12 +518,12 @@ const UI = {
           <input type="tel" id="wa_ask_phone" class="form-input" placeholder="01012345678"
                  style="text-align:center;font-size:18px;font-weight:800;letter-spacing:1px;"
                  oninput="UI._waAskPreview()"
-                 onkeydown="if(event.key==='Enter'){event.preventDefault();UI._waAskPhoneDo('${action}', ${contactId}, ${invoiceId || 'null'});}">
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();${go};}">
           <div id="wa_ask_hint" style="font-size:11px;color:var(--text-secondary);margin-top:6px;text-align:center;">
             اكتب الرقم بأى شكل — البرنامج هيظبطه للصيغة الدولية تلقائياً
           </div>
         </div>
-        <div class="login-field">
+        <div class="login-field" ${known ? '' : 'style="display:none;"'}>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
             <input type="checkbox" id="wa_ask_save" checked style="width:16px;height:16px;">
             <span>احفظ الرقم فى بيانات العميل</span>
@@ -518,7 +532,7 @@ const UI = {
         <div style="display:flex;gap:8px;">
           <button class="btn btn-secondary" style="flex:0 0 30%;" onclick="document.getElementById('waAskPhoneModal').remove()">إلغاء</button>
           <button class="btn" style="flex:1;background:#25D366;color:white;border:none;font-weight:800;"
-                  onclick="UI._waAskPhoneDo('${action}', ${contactId}, ${invoiceId || 'null'})">📲 متابعة</button>
+                  onclick="${go}">📲 متابعة</button>
         </div>
       </div>`;
     document.body.appendChild(modal);
@@ -541,7 +555,7 @@ const UI = {
     hint.style.color = ok ? 'var(--green)' : 'var(--red)';
   },
 
-  _waAskPhoneDo: (action, contactId, invoiceId) => {
+  _waAskPhoneDo: (action, contactId, invoiceId, format) => {
     const raw = document.getElementById('wa_ask_phone')?.value || '';
     if (!UI.isValidPhone(raw)) return UI.toast('اكتب رقم موبايل صحيح', 'error');
     const norm = UI.normalizePhone(raw);
@@ -552,7 +566,7 @@ const UI = {
       if (c) { c.phone = norm; Core.save(); }
     }
     document.getElementById('waAskPhoneModal')?.remove();
-    UI._waAction(action, contactId, invoiceId);
+    UI._waAction(action, contactId, invoiceId, format, norm);
   }
 };
 

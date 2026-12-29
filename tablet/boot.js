@@ -35,7 +35,8 @@
     { key: 'stock', label: '📉 هالك وتسوية مخزن', ready: true },
     { key: 'people', label: '👥 عميل أو مورد جديد أو تعديله', ready: true },
     { key: 'cancel', label: '⛔ إلغاء حركة (بحركة عكسية)', ready: true },
-    { key: 'hr', label: '👥 حركات الموظفين وصرف المرتبات', ready: true }
+    { key: 'hr', label: '👥 حركات الموظفين وصرف المرتبات', ready: true },
+    { key: 'wa', label: '📄 إرسال ملف PDF واتساب من كمبيوتر المعرض', ready: true }
   ];
   /* حاجات بتتعمل من كمبيوتر المعرض بس (مع السبب) */
   const PC_ONLY = {

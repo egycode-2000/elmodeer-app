@@ -58,7 +58,7 @@ const ExchangeTemplate = {
     o = o || {};
     const S = Core.get(), E = Explain;
     const b = o.hideBalance ? null : o.balances !== undefined ? o.balances : ExchangeTemplate.balances(x);
-    const lines = (arr) => (arr || []).map((i, n) => `${E.NUMS[n] || '•'} ${i.name} — ${E.qty(i.qty)} ${E.unitOf(i)} × ${E.money(i.sellPrice)} = *${E.money(i.qty * i.sellPrice)}*`).join('\n');
+    const lines = (arr) => Bundles.view(arr).map((i, n) => `${E.NUMS[n] || '•'} ${Bundles.label(i)} — ${E.qty(i.qty)} ${E.unitOf(i)} × ${E.money(i.sellPrice)} = *${E.money(i.qty * i.sellPrice)}*`).join('\n');
     const diffLine = x.diff > 0.01
       ? (x.cashIn ? `💵 دفعت الفرق: *${E.money(x.cashIn)}*${x.method ? ` ${PayMethods.shortName(x.method)}` : ''}` : `📒 الفرق اتضاف على حسابك: *${E.money(x.diff)}*`)
       : x.diff < -0.01

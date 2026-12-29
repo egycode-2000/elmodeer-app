@@ -7,7 +7,7 @@
    دلوقتى كل ورقة بتتبنى لوحدها:
      PrintKit.print(body, opts)   ← إطار مخفى فيه الورقة بس ← الطابعة
      PrintKit.pdf(body, name)     ← Electron بيحفظها PDF فى المستندات
-     PrintKit.sendPDF(...)        ← PDF وتتبعت واتساب كملف
+     (الإرسال واتساب ← SendKit • الورق ← SendPapers)
 
    كل ورقة: ترويسة المعرض فوق + شريط EGYCODE الصغير تحت
    (التوقيع بيتحكم فيه من الكود الخفى بس — زى الرسايل).
@@ -83,6 +83,7 @@ const PrintKit = {
     table.pk tbody tr:nth-child(even) td { background: #fafaf7; }
     table.pk tr { page-break-inside: avoid; }
     .pk-dt { width: 88px; font-size: 11.5px; color: #475569; text-align: center; white-space: nowrap; }
+    .pk-desc .bn-sub { font-size: 11px; color: #4b5563; margin-top: 2px; line-height: 1.7; }
     .pk-desc .sub { font-size: 11px; color: #6b7280; margin-top: 2px; line-height: 1.7; }
     .pk-desc .note { font-size: 11.5px; color: #0f2a44; font-weight: 700; margin-top: 3px; background: #eef2f7; border-radius: 6px; padding: 2px 8px; display: inline-block; }
     .pk-num { width: 96px; text-align: center; font-weight: 700; white-space: nowrap; }
@@ -167,26 +168,6 @@ const PrintKit = {
       UI.toast('❌ مقدرتش أحفظ الـ PDF: ' + (e.message || e), 'error');
       return { ok: false, error: e.message };
     }
-  },
-
-  /* 📲 PDF وتتبعت واتساب كملف — لو الواتساب مش مربوط الملف بيتحفظ وبيفتحلك مكانه */
-  sendPDF: async ({ body, fileName, phone, caption, customerId, name, label, opts }) => {
-    if (typeof WaEvents !== 'undefined' && customerId && WaEvents.optedOut(customerId)) {
-      return UI.toast(`🔕 ${name || 'العميل'} طالب مايتبعتلوش رسايل`, 'info');
-    }
-    if (!phone) return UI.toast('📵 مفيش رقم موبايل مسجّل', 'error');
-    if (typeof Demo !== 'undefined' && Demo.active()) return UI.toast('🧪 وضع تجريبى — الواتساب متوقف', 'info');
-    const r = await PrintKit.pdf(body, fileName, Object.assign({}, opts || {}, { silent: true }));
-    if (!r || !r.ok) return;
-    const bridge = UI.waBridgeReady ? UI.waBridgeReady() : false;
-    if (bridge && typeof WhatsApp !== 'undefined') {
-      const q = WhatsApp.enqueue({ to: phone, body: caption || '📄', media: r.path, label: label || 'PDF', refType: 'pdf', ctx: { name, customerId } });
-      if (q && q.ok) return UI.toast(`📲 الـ PDF فى الطريق لـ ${name || phone}`, 'success');
-      UI.toast('❌ ' + ((q && q.error) || 'مقدرتش أبعته'), 'error');
-    } else {
-      UI.toast('📄 الواتساب مش مربوط — الـ PDF اتحفظ، ابعته من الواتساب كملف', 'info');
-    }
-    if (window.egycode && window.egycode.showItem) window.egycode.showItem(r.path);
   }
 };
 

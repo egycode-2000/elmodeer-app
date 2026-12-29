@@ -42,6 +42,7 @@ const CloudDocs = {
   safeSettings: (s) => {
     const o = JSON.parse(CloudDocs._json(s || {}));
     CloudDocs.SECRET_SETTINGS.forEach(k => { delete o[k]; });
+    o.waBridge = !!(s && s.whatsapp && s.whatsapp.enabled);   // 📨 V20.6: التابلت يعرف هل الكمبيوتر يقدر يبعت ملف PDF (نعم أو لا بس)
     if (Array.isArray(o.users)) o.users = o.users.map(u => u ? { id: u.id, name: u.name, role: u.role, active: u.active } : u);
     return o;
   },
@@ -125,6 +126,7 @@ const CloudDocs = {
     ['invoices', 'returns', 'expenses', 'wastage', 'invoiceEdits', 'layaways'].forEach(k => (S[k] || []).forEach(x => {
       ['date', 'cancelledAt'].forEach(f => { if (x && x[f]) months.add(Core.localMonth(x[f])); });
     }));
+    if (typeof Deposits !== 'undefined') Deposits.live().forEach(m => { if (m.dep === 'income') months.add(Core.localMonth(m.date)); });   // 💡 V20.6
     const profit = {};
     [...months].filter(Boolean).sort().forEach(m => { profit[m] = r2(ProfitLedger.summary(iso => !!iso && Core.localMonth(iso) === m).net); });
     const methods = {};

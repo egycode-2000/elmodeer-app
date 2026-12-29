@@ -56,8 +56,8 @@ const GlobalSearch = {
       const name = c ? c.name : (v.customerName || 'عميل نقدى');
       const cv = (typeof InvoiceBook !== 'undefined' && InvoiceBook.isEdited(v.id)) ? InvoiceBook.current(v) : null;   // ✏️ V19.6
       const its = cv ? cv.items : (v.items || []);
-      idx.push({ t: 'invoice', id: v.id, title: `فاتورة رقم ${v.id} — ${name}${cv ? ' ✏️' : ''}`, sub: `${Explain.date(v.date)} • ${its.length} صنف`, badge: M(cv ? cv.total : v.total),
-                 f: [String(v.id), name, c ? c.phone : '', ...its.map(l => l.name)], date: v.date });
+      idx.push({ t: 'invoice', id: v.id, title: `فاتورة رقم ${v.id} — ${name}${cv ? ' ✏️' : ''}`, sub: `${Explain.date(v.date)} • ${Bundles.view(its).length} صنف`, badge: M(cv ? cv.total : v.total),
+                 f: [String(v.id), name, c ? c.phone : '', ...its.map(l => l.name), ...new Set(its.filter(l => l.bundle).map(l => l.bundle.name))], date: v.date });
     });
     (S.returns || []).slice(-1500).forEach(r => {
       const c = custById[r.customerId]; if (c && !priv(c)) return;
@@ -98,7 +98,7 @@ const GlobalSearch = {
       const c = v ? (S.customers || []).find(x => x.id === v.customerId) : null;
       if (v && !(c && typeof Privacy !== 'undefined' && !Privacy.visible(c))) {
         const name = c ? c.name : (v.customerName || 'عميل نقدى');
-        scored.push([1000, { t: 'invoice', id: v.id, title: `فاتورة رقم ${v.id} — ${name}`, sub: `${Explain.date(v.date)} • ${(v.items || []).length} صنف`, badge: Explain.money(v.total), date: v.date }]);
+        scored.push([1000, { t: 'invoice', id: v.id, title: `فاتورة رقم ${v.id} — ${name}`, sub: `${Explain.date(v.date)} • ${Bundles.view(v.items).length} صنف`, badge: Explain.money(v.total), date: v.date }]);
       }
     }
     for (const x of pool) {

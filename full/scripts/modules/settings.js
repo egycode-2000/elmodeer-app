@@ -196,7 +196,7 @@ const SettingsModule = {
 
       ${SettingsModule._returnCard()}
 
-      ${typeof InvoiceSend !== 'undefined' ? InvoiceSend.settingsHTML() : ''}
+      ${typeof SendKit !== 'undefined' ? SendKit.settingsHTML() : ''}
       <div class="card" style="border:2px solid #25D366;">
         <h3 class="card-title" style="color:#128C7E;border-bottom-color:#25D366;">🧾 شكل الفاتورة اللي توصل للعميل (الكلام)</h3>
         <p class="text-sm text-gray-500 mb-3">ده نص الرسالة اللي بتتبعت واتساب. عدّل فيه زي ما تحب — المتغيّرات اللي بين الأقواس بتتبدل تلقائياً ببيانات الفاتورة.</p>
@@ -252,6 +252,15 @@ const SettingsModule = {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <button class="btn ${(S.settings.closingScope || 'all') === 'all' ? 'btn-primary' : 'btn-secondary'}" onclick="SettingsModule.setClosingScope('all')">💳 كل الحسابات</button>
           <button class="btn ${S.settings.closingScope === 'cashOnly' ? 'btn-primary' : 'btn-secondary'}" onclick="SettingsModule.setClosingScope('cashOnly')">💵 الكاش فقط</button>
+        </div>
+
+        <h4 class="font-bold mt-6 mb-2" style="font-size:14px;">➕ بنود الإيداع</h4>
+        <div class="perm-row" id="set_depositRow">
+          <div class="perm-info">
+            <span class="perm-name">يسألك «الإيداع ده إيه؟» مع كل إيداع</span>
+            <span class="perm-desc">من صاحب المعرض (بيزوّد رأس المال) • رصيد أول المدة • إيراد تانى (بيزوّد الربح) • فلوس لازم ترجع. لو مقفول، الإيداع بيزوّد الخزنة بس ومش بيظهر فى حساب صاحب المعرض.</span>
+          </div>
+          <label class="toggle-switch"><input type="checkbox" id="set_depositKinds" ${Deposits.enabled() ? 'checked' : ''} onchange="Deposits.setEnabled(this.checked);UI.toast('✅ اتحفظ','success')"><span class="slider"></span></label>
         </div>
 
         <h4 class="font-bold mt-6 mb-2" style="font-size:14px;">🤝 الدفع الخارجى</h4>
@@ -374,6 +383,11 @@ const SettingsModule = {
       </div>
 
       <div class="card">
+        <h3 class="card-title">🎁 الباكج</h3>
+        ${BundlesUI.settingsHTML()}
+      </div>
+
+      <div class="card">
         <h3 class="card-title">🏷️ بنود المصروفات</h3>
         <div class="flex flex-wrap gap-2 mb-4">${S.settings.expenseBuckets.map((b, i) => `<div class="flex items-center gap-2 rounded-lg px-3 py-2" style="background:var(--gold-dim)"><span class="font-bold" style="color:var(--gold)">${UI.esc(b)}</span><button class="text-red-600 text-sm font-bold" onclick="SettingsModule.rmBucket(${i})">✖</button></div>`).join('') || '<span class="text-gray-400">لا بنود</span>'}</div>
         <div class="flex gap-2">
@@ -492,6 +506,7 @@ const SettingsModule = {
   _open: null,
   CARD_INFO: [
     [/إعدادات المعرض/, 'اسم المعرض والبيانات الأساسية', 'عام'],
+    [/رسايل العميل/, 'كل رسالة تروح كلام ولا ملف PDF، وافتكار اختيار كل عميل', 'الرسايل'],
     [/لوحة التحكم/, 'الزراير والإشعارات والكروت — وترتيبها وحجمها', 'عام'],
     [/اختصارات/, 'Ctrl+D للوحة التحكم و F2 للبيع… غيّرهم براحتك', 'عام'],
     [/حجم العرض/, 'كبّر أو صغّر الخطوط والزراير', 'عام'],
@@ -1509,10 +1524,23 @@ const SettingsModule = {
       });
       S.cashMoves = keep;
     };
+    /* 💸 V20.6: قسم المصروفات — الفلوس بترجع لنفس الحساب، والكاش (الدُرج) معاهم.
+       الكاش رصيده فى safeBalance مش فى methodBalances، عشان كده dropMoves اللى فوق مابيرجّعوش
+       (المبيعات والموردين لسه عليها — مستنية قرار أحمد لأنها بتنقّص الدُرج). */
+    const dropExpMoves = (pred) => {
+      const all = S.cashMoves || [], gone = new Set(all.filter(pred));   // الحركة نفسها مش رقمها (فيه داتا قديمة أرقامها متكررة)
+      const back = new Set([...gone].map(m => m.reversedBy).filter(Boolean));
+      all.forEach(m => { if (m.kind === 'reversal' && back.has(m.id)) gone.add(m); });   // رسوم رجعت مع إلغاء التحويل
+      gone.forEach(m => {
+        const mid = CashLedger._methodOf(m), amt = parseFloat(m.amount) || 0; if (!mid) return;
+        PayMethods._setBalance(mid, PayMethods.getBalance(mid) + (m.dir === 'in' ? -amt : amt));
+      });
+      S.cashMoves = all.filter(m => !gone.has(m));
+    };
     const SALE_REFS = ['invoice', 'return', 'invoiceEdit', 'exchange', 'layaway', 'barter'];
     const SALE_KINDS = ['sale-payment', 'return-refund', 'refund', 'deposit', 'deposit-refund'];
     const SALE_TYPES = ['تحصيل فاتورة', 'استرداد مرتجع', 'مبيعات', 'مرتجع', 'مبيعات نقدية'];
-    const EXP_KINDS = ['expense', 'business', 'personal', 'stock', 'transfer-fee', 'expense-adjust', 'expense-refund'];
+    const EXP_KINDS = ['expense', 'business', 'personal', 'personal-withdraw', 'stock', 'transfer-fee', 'expense-adjust', 'expense-refund'];
     const SUP_KINDS = ['supply-payment', 'supplier-payment', 'supply-refund', 'supplier-refund', 'supplier-deposit'];
     const SUP_REFS = ['supply', 'purchaseReturn', 'supplierPayment'];
 
@@ -1527,7 +1555,7 @@ const SettingsModule = {
 
       case 'expenses':
         S.expenses = [];
-        dropMoves(m => EXP_KINDS.includes(m.kind) || m.type === 'مصروف' || m.type === 'رسوم تحويل');
+        dropExpMoves(m => EXP_KINDS.includes(m.kind) || (m.kind === 'close-diff' && m.dir === 'out') || m.type === 'مصروف' || m.type === 'رسوم تحويل');
         S.nextIds.exp = 1;
         break;
 
@@ -1548,8 +1576,8 @@ const SettingsModule = {
         break;
 
       case 'inventory':
-        S.inventory = []; S.inbound = [];
-        S.nextIds.item = 1;
+        S.inventory = []; S.inbound = []; S.bundles = [];   // 🎁 V20.6: الباكج من غير أصنافه مالوش معنى
+        S.nextIds.item = 1; S.nextIds.bundle = 1;
         break;
 
       case 'auditLog':
@@ -1560,7 +1588,7 @@ const SettingsModule = {
         // نحافظ على الإعدادات بالكامل (أسماء، موظفين، صلاحيات، فئات)
         const keepSettings = JSON.parse(JSON.stringify(S.settings));
         ['inventory', 'invoices', 'customers', 'returns', 'layaways', 'expenses', 'inbound', 'supplies', 'purchaseReturns',
-         'supplierWithdrawals', 'cashMoves', 'auditLog', 'contactLedger', 'supplierLedger', 'invoiceEdits', 'exchanges',
+         'supplierWithdrawals', 'cashMoves', 'auditLog', 'contactLedger', 'supplierLedger', 'invoiceEdits', 'exchanges', 'bundles',
          'waQueue', 'shifts', 'wastage'].forEach(k => { if (Array.isArray(S[k])) S[k] = []; });
         S.safeBalance = 0;
         S.methodBalances = {};

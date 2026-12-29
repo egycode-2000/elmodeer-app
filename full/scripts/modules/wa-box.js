@@ -71,7 +71,7 @@ const WaBox = {
         // V20.5: نفس القالب اللى فى الإعدادات (مرتجع أو تبديل)
         const ex = r && r.exchangeId && typeof Exchange !== 'undefined' ? Exchange.all().find(z => z.id === r.exchangeId) : null;
         if (r && e.type === 'saleReturn') return ex ? ExchangeTemplate.render(ex) : ReturnTemplate.render(r);
-        const items = r && r.items ? '\n' + r.items.map(l => `• ${Explain.qty(l.qty)} ${Explain.unitOf(l)} ${l.name}`).join('\n') : '';
+        const items = r && r.items ? '\n' + Bundles.view(r.items).map(l => `• ${Explain.qty(l.qty)} ${Explain.unitOf(l)} ${Bundles.label(l)}`).join('\n') : '';
         return `↩️ ${r && r.mode === 'exchange' ? 'تبديل' : 'مرتجع'} رقم ${e.refId || ''} — ${D(e.date)}${items}\nقيمته: *${M(e._credit || e._debit || 0)}*\nحسابك دلوقتى: *${B(x.bal)}*`; }
       case 'arrived': { const ls = x.arrived; if (!ls.length) return '';
         const items = ls.map(l => (l.items || []).map(i => `• ${i.name}`).join('\n') || `• حجز رقم ${l.id}`).join('\n');
@@ -83,23 +83,39 @@ const WaBox = {
     }
     return '';
   },
+  /* 📨 V20.6: الورقة بتاعة الكارت (null = كلام بس) */
+  _doc: (key, c) => {
+    const x = WaBox._ctx(c);
+    if (key === 'statement') return { kind: 'statement', id: c.id, o: typeof PersonPage !== 'undefined' ? PersonPage.opts() : undefined };
+    if (key === 'reminder') return { kind: 'reminder', id: c.id };
+    if (key === 'invoice') return x.lastInv ? { kind: 'invoice', id: x.lastInv.id } : null;
+    if (key === 'receipt' && x.lastPay) return { kind: x.sup ? 'supplierPay' : 'receipt', id: c.id, amount: x.sup ? x.lastPay._debit : x.lastPay._credit, what: Print._rowTitle(x.lastPay, x.S).title, date: x.lastPay.date, after: Balances.of(c.id) };
+    if (key === 'returnx' && x.lastRet && x.lastRet.type === 'saleReturn') {
+      const r = (x.S.returns || []).find(z => z.id === x.lastRet.refId); if (!r) return null;
+      return r.exchangeId && Exchange.all().some(z => z.id === r.exchangeId) ? { kind: 'exchange', id: r.exchangeId } : { kind: 'return', id: r.id };
+    }
+    return null;
+  },
+  /* الكلام: مع الملف رسالة قصيرة • من غيره الرسالة الكاملة */
+  _body: (key, c, doc, fmt) => {
+    if (doc && fmt === 'pdf') return (['statement', 'invoice', 'reminder'].includes(key) ? '' : SendKit.caption(doc)) || WaBox._text(key, c);
+    if (key === 'statement') return CRMModule.statementText(c);
+    if (key === 'invoice' && doc) return InvoiceSend.text(InvoiceSend._inv(doc.id));
+    return WaBox._text(key, c);
+  },
   /* 🔢 الرسايل اللى بتروح للعميل بتمشى مع "أرقام كشف الحساب" */
   _digits: (t) => StatementBook.prefs().digits === 'ar' ? StatementBook.digitsText(t) : t,
   _compose: (text, c) => (typeof Brand !== 'undefined' && Brand.compose) ? Brand.compose(text, { name: c.name, customerId: c.id }) : text,
 
   /* الملف اللى مع الكارت */
-  _makeFile: async (key, c) => {
+  _makeFile: async (key, c, doc) => {
     if (!PrintKit.canPDF()) return null;
     if (key === 'statement') {
       const r = await StatementBook.prepare(c.id, Object.assign({}, typeof PersonPage !== 'undefined' ? PersonPage.opts() : {}));
       return r ? { path: r.path, label: 'كشف الحساب PDF' } : null;
     }
-    if (key === 'invoice') {
-      const v = WaBox._ctx(c).lastInv; if (!v) return null;
-      const r = await PrintKit.pdf(Print.invoiceHTML(v), `فاتورة ${v.id} - ${c.name}`, { folder: 'فواتير', silent: true, overwrite: true });
-      return r && r.ok ? { path: r.path, label: `فاتورة ${v.id} PDF` } : null;
-    }
-    return null;
+    const r = await SendKit.file(doc), L = (WaBox.cards(c).find(k => k.key === key) || {}).label || '';
+    return r.ok ? { path: r.path, label: `${L} PDF` } : null;
   },
 
   /* ---------- 🖼️ الصندوق ---------- */
@@ -137,10 +153,10 @@ const WaBox = {
      من غير سكرول. والتنبيه بتاع رقم العميل بقى هنا (ده رقم العميل مش واتساب المعرض). */
   cardsHTML: (c) => {
     const phone = c.phone && UI.isValidPhone(UI.normalizePhone(c.phone));
-    const cards = WaBox.cards(c).map(k => `
-      <button class="wab-card ${k.danger ? 'danger' : k.hot ? 'hot' : ''} ${k.off && !k.setup ? 'off' : ''}" data-k="${k.key}"
+    const cards = WaBox.cards(c).map(k => { const doc = k.off ? null : WaBox._doc(k.key, c), duo = doc && SendKit.both(); return `
+      ${duo ? '<div class="wab-duo">' : ''}<button class="wab-card ${k.danger ? 'danger' : k.hot ? 'hot' : ''} ${k.off && !k.setup ? 'off' : ''}" data-k="${k.key}"
         onclick="WaBox.run('${k.key}')" ${k.off && !k.setup ? 'disabled' : ''} title="${UI.esc(k.label + (k.hot || k.hint ? ' — ' + (k.hot || k.hint) : ''))}">
-        <span class="i">${k.icon}</span><span class="t">${UI.esc(k.label)}</span>${k.hot || k.setup ? `<span class="h">${UI.esc(k.hot || k.hint)}</span>` : ''}</button>`).join('');
+        <span class="i">${k.icon}</span><span class="t">${UI.esc(k.label)}</span>${k.hot || k.setup ? `<span class="h">${UI.esc(k.hot || k.hint)}</span>` : ''}</button>${duo ? SendKit.btns({ fn: 'WaBox.run', args: `'${k.key}'`, doc, cid: c.id, small: true }) + '</div>' : ''}`; }).join('');
     return `
       <div class="pp-wacards card">
         <div class="lbl">💬 رسائل واتساب جاهزة للعميل</div>
@@ -177,7 +193,7 @@ const WaBox = {
 
   chat: () => { const c = WaBox._c; if (c) WaWeb.openChat(c.phone, '', { customerId: c.id, name: c.name }); },
 
-  run: async (key) => {
+  run: async (key, format) => {
     const c = WaBox._c; if (!c) return;
     if (key === 'transfer' && !WaWeb.cfg().transferInfo) {
       if (Auth.isAdmin()) { SettingsModule._open = 'واتساب المعرض'; DashboardModule.nav('settings'); }
@@ -186,15 +202,18 @@ const WaBox = {
     if (!c.phone || !UI.isValidPhone(UI.normalizePhone(c.phone))) return UI.toast('📵 مفيش رقم موبايل صحيح', 'error');
     if (c.waOptOut && !UI.confirm('🔕 العميل ده طالب مايتبعتلوش رسايل واتساب.\nتكمّل برضه؟')) return;
     if (['statement', 'reminder', 'receipt', 'invoice', 'returnx'].includes(key) && typeof Privacy !== 'undefined' && !Privacy.canSeeBalance(c)) return UI.toast('🔒 الحساب ده محجوب', 'error');
-    const text = WaBox._digits(WaBox._text(key, c));
+    const kind = WaBox.cards(c).find(k => k.key === key) || {}, doc = SendKit.seal(WaBox._doc(key, c), c.id);
+    // الكشف والفاتورة هنا كانوا دايماً بالملف ← ده الأساسى للكارت لو العميل مالوش اختيار
+    const fmt = !doc ? 'text' : (SendKit.FMT[format] ? format : SendKit.fav(c.id) || (kind.file ? 'pdf' : SendKit.def(SendKit.kindOf(doc).key)));
+    if (doc && format) SendKit.remember(c.id, fmt);
+    const text = WaBox._digits(WaBox._body(key, c, doc, fmt));
     if (!text) return UI.toast('مفيش حاجة تتبعت فى الكارت ده', 'info');
     const full = WaBox._compose(text, c);
     /* 🤖 V19.7: مربع الشات لسه مش مربوط بس الربط التلقائى شغال ← الكارت يتبعت
        من الربط التلقائى على طول (مش لازم تربط مرتين عشان تبعت). */
     if (WaWeb.available() && (WaWeb._state !== 'ready' || !WaBox.isOpen()) && UI.waBridgeReady && UI.waBridgeReady() && typeof WhatsApp !== 'undefined') {
       const lbl = (WaBox.cards(c).find(k => k.key === key) || {}).label || key;
-      const fileCard = WaBox.cards(c).find(k => k.key === key && k.file);
-      const f = fileCard ? await WaBox._makeFile(key, c) : null;
+      const f = fmt === 'pdf' ? await WaBox._makeFile(key, c, doc) : null;
       const q = WhatsApp.enqueue({ to: c.phone, body: full, media: f && f.path, label: `${lbl} — ${c.name}`, refType: f ? 'pdf' : 'card', ctx: { name: c.name, customerId: c.id } });
       Core.log('واتساب (الربط التلقائى)', `${c.name}: ${lbl}`);
       UI.toast(q && q.ok ? `🤖 ${lbl} فى الطريق لـ ${c.name} (من الربط التلقائى)` : '❌ ' + ((q && q.error) || 'مقدرتش أبعته'), q && q.ok ? 'success' : 'error');
@@ -202,13 +221,14 @@ const WaBox = {
       return;
     }
     if (WaWeb.available() && !WaBox.isOpen()) WaBox.toggle(true);   // مفيش ربط تلقائى ← نفتح واتساب التليفون
-    WaWeb.openChat(c.phone, full, { customerId: c.id, name: c.name });
+    if (fmt === 'pdf' && !PrintKit.canPDF()) return SendKit.dispatch({ phone: UI.normalizePhone(c.phone), text: WaBox._digits(WaBox._body(key, c, doc, 'text')), body: text, opts: { doc, name: c.name, customerId: c.id, label: `${kind.label} — ${c.name}` } });
+    if (fmt !== 'pdf') WaWeb.openChat(c.phone, full, { customerId: c.id, name: c.name });
     Core.log('واتساب جوه البرنامج', `${c.name}: ${(WaBox.cards(c).find(k => k.key === key) || {}).label || key}`);
     // 📄 الملف
-    const fileCard = WaBox.cards(c).find(k => k.key === key && k.file);
-    if (fileCard) {
+    if (fmt === 'pdf') {
       WaBox._paintFile({ label: '⏳ بيتجهّز…' });
-      const f = await WaBox._makeFile(key, c);
+      const f = await WaBox._makeFile(key, c, doc);
+      if (f) WaWeb.openChatWithFile(c.phone, full, f.path, { customerId: c.id, name: c.name }); else WaWeb.openChat(c.phone, full, { customerId: c.id, name: c.name });
       if (f) { WaBox._file = Object.assign(f, { key, raw: text }); WaBox._paintFile(WaBox._file); }
       else WaBox._paintFile(PrintKit.canPDF() ? { label: '❌ مقدرتش أجهّز الملف' } : null);
     } else WaBox._paintFile(null);

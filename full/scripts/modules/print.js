@@ -25,18 +25,25 @@ const Print = {
   /* ============================================================
      🧾 فاتورة بيع (A4)
      ============================================================ */
-  invoiceHTML: (inv) => {
+  /* 🧾 سطور الأصناف فى أى ورقة (فاتورة • مرتجع • تبديل): م | الصنف | الكمية | السعر | الإجمالى
+     الباكج سطر واحد بسعره وتحته أصنافه من غير أسعار (Bundles.view) */
+  itemRows: (items) => {
+    const M = Print._money;
+    return Bundles.view(items).map((it, i) => `
+      <tr><td class="pk-dt">${i + 1}</td>
+        <td class="pk-desc"><b>${UI.esc(it.name)}</b>${Bundles.subHTML(it)}</td>
+        <td class="pk-num">${UI.esc(Explain.qty(it.qty))} ${UI.esc(Explain.unitOf(it))}</td>
+        <td class="pk-num">${M(it.sellPrice)}</td>
+        <td class="pk-num">${M(it.qty * it.sellPrice)}</td></tr>`).join('');
+  },
+  invoiceHTML: (inv, o) => {
+    const hide = !!(o && o.hideBalance);   // 🔒 V20.6: موظف مايشوفش حساب العميل
     const S = Core.get();
     if (typeof InvoiceBook !== 'undefined') inv = InvoiceBook.view(inv) || inv;   // ✏️ V19.6: الفاتورة بعد التعديل
     const cust = inv.customerId > 0 ? S.customers.find(c => c.id === inv.customerId) : null;
     const custName = cust ? cust.name : (inv.customerName || 'عميل نقدى');
     const M = Print._money;
-    const lines = (inv.items || []).map((it, i) => `
-      <tr><td class="pk-dt">${i + 1}</td>
-        <td class="pk-desc"><b>${UI.esc(it.name)}</b></td>
-        <td class="pk-num">${UI.esc(Explain.qty(it.qty))} ${UI.esc(Explain.unitOf(it))}</td>
-        <td class="pk-num">${M(it.sellPrice)}</td>
-        <td class="pk-num">${M(it.qty * it.sellPrice)}</td></tr>`).join('');
+    const lines = Print.itemRows(inv.items);
     // ⏳ V19.9 (P1-4): الباقى من الدالة الواحدة (بعد أى تحصيل لاحق) — مش total − paid
     const remainInv = (inv.remainingNow != null) ? inv.remainingNow : InvoiceBook.remaining(inv.id);
     const finalBal = Math.round(((inv.total || 0) + (inv.oldDebt || 0) - (inv.paid || 0)) * 100) / 100;
@@ -57,9 +64,9 @@ const Print = {
         <div class="pk-tile"><div class="l">إجمالى الفاتورة</div><div class="v">${M(inv.total)}</div></div>
         <div class="pk-tile"><div class="l">دفع</div><div class="v">${M(inv.paid || 0)}</div>${pay ? `<div style="font-size:10.5px;color:#64748b;">${pay}</div>` : ''}</div>
         <div class="pk-tile"><div class="l">الباقى من الفاتورة دى</div><div class="v">${M(remainInv)}</div></div>
-        ${inv.custBalNow != null && inv.custBalNow < -0.01 ? `<div class="pk-tile"><div class="l">له عندنا دلوقتى</div><div class="v">${M(-inv.custBalNow)}</div></div>` : ''}
+        ${!hide && inv.custBalNow != null && inv.custBalNow < -0.01 ? `<div class="pk-tile"><div class="l">له عندنا دلوقتى</div><div class="v">${M(-inv.custBalNow)}</div></div>` : ''}
       </div>
-      ${cust ? `
+      ${cust && !hide ? `
         <div class="pk-final">
           <div><div class="l">📒 حسابه معانا بعد الفاتورة دى</div>
             <div class="w">كان ${UI.esc(Print._balText(inv.oldDebt || 0))} قبل الفاتورة${Math.abs(finalBal) > 0.01 ? ' • ' + UI.esc(Explain.words(finalBal)) : ''}</div></div>
@@ -90,7 +97,7 @@ const Print = {
   /* البيان: عنوان السطر + سطر صغير تحته */
   _rowTitle: (e, S) => {
     const inv = (id) => (S.invoices || []).find(v => v.id === id);
-    const items = (lines) => (lines || []).map(l => `${Explain.qty(l.qty)} ${Explain.unitOf(l)} ${l.name} × ${Explain.money(l.sellPrice != null ? l.sellPrice : l.buyPrice)}`).join('  •  ');
+    const items = (lines) => Bundles.view(lines).map(l => `${Explain.qty(l.qty)} ${Explain.unitOf(l)} ${Bundles.label(l)} × ${Explain.money(l.sellPrice != null ? l.sellPrice : l.buyPrice)}`).join('  •  ');
     const t = e.type, d = String(e.description || '');
     if (t === 'opening') return { title: 'الرصيد الافتتاحى', sub: /\(([^)]+)\)/.test(d) ? d.match(/\(([^)]+)\)/)[1] : '' };
     if (t === 'sale' && e.refType === 'invoice') { const v = inv(e.refId); return { title: `فاتورة بيع رقم ${e.refId}`, sub: v ? items(v.items) : '' }; }
@@ -250,16 +257,11 @@ const Print = {
   _book: (opts) => typeof StatementBook !== 'undefined' && !(opts && opts.from) && !document.getElementById('stmt_period'),
   statement: (id, opts) => Print._book(opts) ? StatementBook.print(id) : PrintKit.print(Print.statementHTML(id, opts || Print._fromOpt()), { title: Print._fileName(id) }),
   statementPDF: (id, opts) => Print._book(opts) ? StatementBook.pdf(id) : PrintKit.pdf(Print.statementHTML(id, opts || Print._fromOpt()), Print._fileName(id), { folder: 'كشوف' }),
-  statementWA: (id, opts) => {
+  statementWA: (id, format, opts) => {
     const c = Core.get().customers.find(x => x.id === id); if (!c) return;
-    if (Print._book(opts)) {
-      return PrintKit.sendPDF({ body: StatementBook.body(id), fileName: StatementBook.fileName(id), phone: c.phone, caption: StatementBook.caption(id),
-        customerId: c.id, name: c.name, label: `كشف حساب PDF — ${c.name}`, opts: { folder: StatementBook.FOLDER, css: StatementBook.CSS, overwrite: true } });
-    }
-    const D = Print.statementData(id, opts || Print._fromOpt());
-    const caption = `📒 كشف حسابك — ${Core.get().settings.showroomName || ''}\nالنهائى: ${Print._balText(D.bal)}`;
-    return PrintKit.sendPDF({ body: Print.statementHTML(id, opts || Print._fromOpt()), fileName: Print._fileName(id), phone: c.phone,
-      caption, customerId: c.id, name: c.name, label: `كشف حساب PDF — ${c.name}`, opts: { folder: 'كشوف' } });
+    if (format === 'text') return CRMModule.waStatementFull(id, 'text');
+    const doc = Print._book(opts) ? { kind: 'statement', id } : { kind: 'statement', id, from: (opts || Print._fromOpt()).from || null };
+    return SendKit.send({ doc, text: CRMModule.statementText(c), phone: c.phone, name: c.name, customerId: id, format, label: `كشف حساب — ${c.name}`, refType: 'statement', refId: id });
   },
 
   /* أزرار الكشف (بتتحط فى نافذة كشف العميل والمورد) */
@@ -271,8 +273,8 @@ const Print = {
       </select>
       <input type="date" id="stmt_from" class="form-input form-input-sm" style="width:auto;display:none;">
       <button class="btn btn-secondary btn-sm" onclick="Print.statement(${id})">🖨️ طباعة</button>
-      <button class="btn btn-secondary btn-sm" onclick="Print.statementPDF(${id})">📄 حفظ PDF</button>
-      <button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;font-weight:800;" onclick="Print.statementWA(${id})">📲 ابعته PDF واتساب</button>
+      <button class="btn btn-secondary btn-sm" onclick="Print.statementPDF(${id})">💾 حفظ PDF</button>
+      ${SendKit.btns({ fn: 'Print.statementWA', args: id, doc: 'statement', cid: id, small: true })}
     </div>`,
 
   // التوافق مع الأزرار القديمة

@@ -30,7 +30,8 @@ const InventoryModule = {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
           <button class="btn btn-secondary" style="flex:1;min-width:160px;font-weight:800;" onclick="Labels.open()">🏷️ طباعة باركود</button>
-          <button class="btn" style="flex:1;min-width:220px;padding:14px;font-size:17px;font-weight:900;background:#b45309;color:#fff;border:none;border-radius:14px;" onclick="StockCount.open()">📋 ${typeof StockCount !== 'undefined' && StockCount.draft() ? 'كمّل الجرد المفتوح' : 'جرد المخزن'}<div style="font-size:12px;font-weight:600;opacity:.9;margin-top:2px;">الموجود فعلاً قصاد اللى فى السيستم</div></button>
+          ${Bundles.on() ? `<button class="btn btn-secondary" style="flex:1;min-width:160px;font-weight:800;" onclick="BundlesUI.open()">🎁 الباكجات</button>` : ''}
+          <button class="btn" style="flex:1;min-width:280px;padding:14px;font-size:17px;font-weight:900;background:#b45309;color:#fff;border:none;border-radius:14px;" onclick="StockCount.open()">📋 ${typeof StockCount !== 'undefined' && StockCount.draft() ? 'كمّل الجرد المفتوح' : 'جرد المخزن'}<div style="font-size:12px;font-weight:600;opacity:.9;margin-top:2px;">الموجود فعلاً قصاد اللى فى السيستم</div></button>
           ${Auth.hasPerm('manageSuppliers') ? `<button class="btn btn-secondary" style="flex:1;min-width:160px;font-weight:800;" onclick="PurchaseReturn.open()">🔙 مرتجع مشتريات</button>` : ''}
         </div>
       </div>` : '';
@@ -214,6 +215,8 @@ const InventoryModule = {
 
   del: async (id) => {
     if (typeof Auth !== 'undefined' && Auth.gate && !(await Auth.gate('حذف صنف من المخزن'))) return;   // 🔑 كود المدير
+    const inB = Bundles.withItem(id);   // 🎁 V20.6: جوه باكج شغال؟
+    if (inB.length) return UI.toast(`❌ الصنف ده جوه ${inB.map(b => `"${b.name}"`).join('، ')} — شيله من الباكج أو وقّف الباكج الأول`, 'error');
     if (!UI.confirm('متأكد من حذف هذا الصنف نهائياً من المخزن؟')) return;
     const S = Core.get();
     const it = S.inventory.find(i => i.id === id);

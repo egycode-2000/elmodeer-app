@@ -81,6 +81,8 @@ const Help = {
         if (tip) tip = [label, tip[1], tip[2], tip[3]];
       }
     }
+    // 📨 V20.6: «رسالة» و«PDF» بينادوا نفس الدالة ← الشرح من نوع الزرار
+    if (!tip && el.classList.contains('sk-b')) tip = T.CLS[['sk-text', 'sk-pdf', 'sk-one'].find(c => el.classList.contains(c))];
     if (!tip) tip = Help._byCall(el.getAttribute('onclick')) || (/^(INPUT|SELECT|TEXTAREA)$/.test(tag) ? Help._byCall(el.getAttribute('onchange')) : null);
     if (!tip) { const c = [...el.classList].reverse().find(x => T.CLS[x]); if (c) tip = T.CLS[c]; }
     const title = (el.getAttribute('title') || el.dataset.hlpT || '').trim();

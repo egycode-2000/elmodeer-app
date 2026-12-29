@@ -1,9 +1,10 @@
 /* =====================================================================
    🧾 invoice-send.js — V19.8: إرسال الفاتورة (كلام أو PDF) + حفظها PDF
+   📨 V20.6: الاختيارين والإرسال نفسه من SendKit (زى كل الرسايل)
    =====================================================================
    مكان واحد لكل الشاشات (البحث عن فاتورة • صفحة العميل • المعاينة •
    لوحة التحكم • بعد البيع على طول) — زى قاعدة "مصدر واحد":
-     • InvoiceSend.format()   ← 'text' (الافتراضى) أو 'pdf' — من الإعدادات
+     • InvoiceSend.format()   ← 'text' (الافتراضى) أو 'pdf' — الشكل الأساسى من الإعدادات
      • InvoiceSend.pdf(id)    ← يحفظ الفاتورة PDF فى Documents\ELMODEER\فواتير
      • InvoiceSend.send(id)   ← يبعتها واتساب بالشكل المختار (أو اللى تحدده)
      • InvoiceSend.auto(inv)  ← بعد البيع (حسب إعداد "فاتورة بيع")
@@ -12,19 +13,9 @@
 'use strict';
 
 const InvoiceSend = {
-  FORMATS: { text: '💬 كلام (رسالة)', pdf: '📄 ملف PDF' },
-
-  format: () => {
-    const f = (Core.get().settings || {}).invoiceSendFormat;
-    return f === 'pdf' ? 'pdf' : 'text';
-  },
-  setFormat: (f) => {
-    const S = Core.get();
-    S.settings.invoiceSendFormat = f === 'pdf' ? 'pdf' : 'text';
-    Core.log('إرسال الفاتورة', InvoiceSend.FORMATS[S.settings.invoiceSendFormat]);
-    Core.save();
-    UI.toast(`✅ الفاتورة هتتبعت: ${InvoiceSend.FORMATS[S.settings.invoiceSendFormat]}`, 'success');
-  },
+  /* الشكل الأساسى للفاتورة (المفتاح فى كارت SendKit) */
+  format: () => SendKit.def('invoice'),
+  setFormat: (f) => SendKit.setDef('invoice', f === 'pdf' ? 'pdf' : 'text'),
 
   _inv: (x) => {
     const raw = typeof x === 'object' ? x : (Core.get().invoices || []).find(v => v.id === x);
@@ -60,25 +51,14 @@ const InvoiceSend = {
 
   text: (inv) => (typeof InvoiceTemplate !== 'undefined') ? InvoiceTemplate.render(inv) : WhatsApp.buildInvoiceText(inv),
 
-  /* 📲 الإرسال — format: 'text' | 'pdf' (لو مش متحدد ← إعداد البرنامج) */
-  send: async (x, format) => {
+  /* 📲 الإرسال — format: 'text' | 'pdf' (لو مش متحدد ← اختيار العميل، وإلا الأساسى)
+     phone: رقم اتكتب دلوقتى • عميل نقدى من غير رقم ← المعاينة تفتح وخانة الرقم فاضية */
+  send: async (x, format, phone) => {
     const inv = InvoiceSend._inv(x);
     if (!inv) return UI.toast('الفاتورة مش موجودة', 'error');
-    const cust = InvoiceSend._cust(inv);
-    const fmt = format || InvoiceSend.format();
-    const label = `فاتورة #${inv.id} — ${cust ? cust.name : (inv.customerName || '')}`;
-    if (!cust || !cust.phone) {
-      // عميل نقدى أو من غير رقم ← نافذة الاختيارات القديمة (تكتب الرقم بإيدك)
-      if (fmt === 'pdf') await InvoiceSend.pdf(inv);
-      return UI.waMenu(inv.customerId || 0, { invoice: inv });
-    }
-    if (fmt !== 'pdf') {
-      return UI.waSend(cust.phone, InvoiceSend.text(inv), { label, refType: 'invoice', refId: inv.id, customerId: cust.id, name: cust.name });
-    }
-    if (typeof Demo !== 'undefined' && Demo.active()) return UI.toast('🧪 وضع تجريبى — الواتساب متوقف', 'info');
-    const r = await InvoiceSend.pdf(inv, { silent: true });
-    if (!r || !r.ok) return;
-    return UI.waSend(cust.phone, InvoiceSend.caption(inv), { label, refType: 'invoice', refId: inv.id, customerId: cust.id, name: cust.name, media: r.path });
+    const cust = InvoiceSend._cust(inv), name = cust ? cust.name : (inv.customerName || 'عميل نقدى');
+    return SendKit.send({ doc: { kind: 'invoice', id: inv.id }, text: InvoiceSend.text(inv), phone: phone || (cust && cust.phone) || '', name,
+      customerId: cust ? cust.id : null, format, label: `فاتورة #${inv.id} — ${name}`, refType: 'invoice', refId: inv.id });
   },
 
   /* 🎬 بعد البيع على طول — حسب "فاتورة بيع" فى أحداث الواتساب */
@@ -87,28 +67,8 @@ const InvoiceSend = {
     if (!inv) return 'skipped';
     const c = InvoiceSend._cust(inv);
     if (!c) return 'skipped';
-    const base = { phone: c.phone, name: c.name, customerId: c.id, refType: 'invoice', refId: inv.id };
-    if (InvoiceSend.format() !== 'pdf' || WaEvents.mode('saleInvoice') === 'off' || WaEvents.optedOut(c.id) || !c.phone
-        || (typeof Demo !== 'undefined' && Demo.active())) {
-      return WaEvents.send('saleInvoice', Object.assign(base, { text: InvoiceSend.text(inv) }));
-    }
-    const r = await InvoiceSend.pdf(inv, { silent: true });
-    if (!r || !r.ok) return WaEvents.send('saleInvoice', Object.assign(base, { text: InvoiceSend.text(inv) }));   // الـ PDF فشل ← الكلام
-    return WaEvents.send('saleInvoice', Object.assign(base, { text: InvoiceSend.caption(inv), media: r.path }));
-  },
-
-  /* ⚙️ كارت الإعدادات */
-  settingsHTML: () => {
-    const f = InvoiceSend.format();
-    const b = (k) => `<button class="btn ${f === k ? 'btn-primary' : 'btn-secondary'}" onclick="InvoiceSend.setFormat('${k}');SettingsModule.render()">${InvoiceSend.FORMATS[k]}</button>`;
-    return `
-      <div class="card" style="border:2px solid #25D366;">
-        <h3 class="card-title" style="color:#128C7E;border-bottom-color:#25D366;">📨 الفاتورة بتتبعت للعميل إزاى؟</h3>
-        <p class="text-sm text-gray-500 mb-3">ده الشكل اللى بيتبعت بيه زرار «📲 واتساب» فى أى مكان، والفاتورة اللى بتتبعت بعد البيع.
-          <b>الكلام</b> = الرسالة اللى تحت (القالب). <b>PDF</b> = ملف الفاتورة بنفس شكل الطباعة + رسالة قصيرة فيها الإجمالى والمتبقى.</p>
-        <div class="flex gap-2" style="flex-wrap:wrap;">${b('text')}${b('pdf')}</div>
-        <p class="text-xs text-gray-500 mt-2">💡 فى البحث عن الفواتير وصفحة العميل فيه زرار «📄 PDF» يحفظ أى فاتورة ملف — مهما كان الاختيار هنا.</p>
-      </div>`;
+    return WaEvents.send('saleInvoice', { phone: c.phone, name: c.name, customerId: c.id, refType: 'invoice', refId: inv.id,
+      text: InvoiceSend.text(inv), doc: { kind: 'invoice', id: inv.id } });
   }
 };
 

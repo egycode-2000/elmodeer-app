@@ -226,22 +226,79 @@ const AccountsModule = {
     AcModal.close('acSettleModal'); UI.toast('✅ اتسجّل الاستلام', 'success'); AccountsModule._save();
   },
 
-  /* ➕ إيداع • ➖ سحب */
-  openDeposit: (safeId) => {
+  /* ➕ إيداع (V20.6: بالبنود — Deposits) • ➖ سحب
+     كل اختيار مكتوب فى خانة مخفية (dp_kind • dp_src) عشان الإيداع من التابلت يوصل ببنده */
+  openDeposit: (safeId, methodId, amount) => {
+    const on = Deposits.enabled(), kind = on ? 'owner' : '';
+    const safe = safeId ? Safes.get(safeId) : null;
     AcModal.open('acDepModal', {
-      title: `➕ إيداع — ${UI.esc((Safes.get(safeId) || {}).name || '')}`,
-      body: `<label class="ac-lbl">فى حساب</label><select id="dp_acc" class="form-select">${AccountsModule._accOpts(null, (m, s) => s.id === safeId)}</select>
-        <label class="ac-lbl">المبلغ</label><input id="dp_amt" type="number" min="0" class="form-input ac-big">
-        <label class="ac-lbl">البيان</label><input id="dp_note" class="form-input" placeholder="مثال: رأس مال من صاحب المعرض">`,
+      title: `➕ إيداع${safe ? ` — ${UI.esc(safe.name)}` : ''}`,
+      body: `<label class="ac-lbl">فى حساب</label><select id="dp_acc" class="form-select" onchange="AccountsModule._dpPaint()">${AccountsModule._accOpts(methodId || null, (m, s) => safe ? s.id === safe.id : s.kind !== 'external')}</select>
+        <label class="ac-lbl">المبلغ</label><input id="dp_amt" type="number" min="0" class="form-input ac-big" value="${amount > 0 ? amount : ''}" oninput="AccountsModule._dpPaint()">
+        <input type="hidden" id="dp_kind" value="${kind}"><input type="hidden" id="dp_src" value="">
+        ${on ? `<label class="ac-lbl">الإيداع ده إيه؟</label>
+        ${AcModal.pills('dp', Deposits.NEW.map(k => [k, `${Deposits.icon(k)} ${Deposits.label(k)}`]), kind, 'AccountsModule._dpPill')}` : ''}
+        <div class="ac-note" id="dp_hint"></div>
+        <div id="dp_loan" style="display:none;"><div class="ac-row"><div><label class="ac-lbl">الفلوس دى بتاعة مين؟</label><select id="dp_who" class="form-select"><option value="">اختار الاسم</option>${(Core.get().customers || []).filter(c => !c.archived).map(c => `<option value="${c.id}">${UI.esc(c.name)}</option>`).join('')}</select></div>
+          <div><label class="ac-lbl">النوع</label><select id="dp_lkind" class="form-select"><option value="loan">سلفة</option><option value="trust">أمانة</option></select></div></div>
+          <div class="ac-note">الاسم مش موجود؟ ضيفه الأول من شاشة العملاء.</div></div>
+        <div class="ac-q" id="dp_held" style="display:none;"></div>
+        <label class="ac-lbl">البيان</label><input id="dp_note" class="form-input" placeholder="اختيارى">`,
       foot: `<button class="btn btn-success main" onclick="AccountsModule.doDeposit()">✅ إيداع</button><button class="btn btn-secondary" onclick="AcModal.close('acDepModal')">إلغاء</button>`
     });
+    AccountsModule._dpPaint();
+  },
+  _dpPill: (name, v) => {
+    const h = document.getElementById(name === 'dp' ? 'dp_kind' : 'dp_src'); if (h) h.value = v;
+    document.querySelectorAll(`[data-pill="${name}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    if (name === 'dp' && v === 'loan' && typeof Searchable !== 'undefined') { try { Searchable.attach('dp_who', { kind: 'customer' }); } catch (_) {} }
+    AccountsModule._dpPaint();
+  },
+  /* الشرح اللى تحت البنود + سؤال فلوس فواتير الموبايل */
+  _dpHeldOn: () => {
+    const k = AcModal.val('dp_kind');
+    return AcModal.val('dp_acc') !== 'owner' && (k === 'owner' || !k) && Deposits.ownerHeld() > 0.009;
+  },
+  _dpPaint: () => {
+    const k = AcModal.val('dp_kind'), a = Safes.r2(AcModal.val('dp_amt'));
+    const L = document.getElementById('dp_loan'); if (L) L.style.display = k === 'loan' ? '' : 'none';
+    const held = document.getElementById('dp_held'), on = AccountsModule._dpHeldOn();
+    if (held) {
+      held.style.display = on ? '' : 'none';
+      if (on && !held.innerHTML) held.innerHTML = `<b>💼 معاك ${Explain.money(Deposits.ownerHeld())} من فواتير اتقبضت برّه. الإيداع ده منها؟</b>
+        ${AcModal.pills('dpsrc', [['held', 'آه، من فلوس الفواتير'], ['pocket', 'لأ، من جيبى']], '', 'AccountsModule._dpPill')}
+        <div class="ac-note">فلوس الفواتير محسوبة قبل كده. لو منها، هتتسجّل تحويل عشان ماتتعدّش مرتين.</div>`;
+    }
+    const h = document.getElementById('dp_hint'); if (!h) return;
+    let txt = k ? Deposits.KINDS[k].hint : 'الفلوس هتدخل الحساب من غير بند.';
+    if (k === 'owner' && AccountsModule._admin()) {
+      const D = OwnerAccount.month();
+      if (on && AcModal.val('dp_src') === 'held') txt = 'هتتسجّل تحويل من «مع صاحب المعرض»، ورأس المال زى ما هو.';
+      else if (D.drawings > 0.009) txt += ` انت سحبت الشهر ده ${Explain.money(D.drawings)}${D.deposited > 0.009 ? ` وحطيت ${Explain.money(D.deposited)}` : ''}.${a > 0 ? ` بعد الإيداع ده: ${OwnerAccount.netText(D.deposited + a - D.drawings)}.` : ''}`;
+    }
+    h.textContent = txt;
   },
   doDeposit: () => {
-    const id = AcModal.val('dp_acc'), a = Safes.r2(AcModal.val('dp_amt')), note = AcModal.val('dp_note').trim();
+    const id = AcModal.val('dp_acc'), a = Safes.r2(AcModal.val('dp_amt')), note = AcModal.val('dp_note').trim(), kind = AcModal.val('dp_kind');
     if (!id || a <= 0) return UI.toast('اختار الحساب واكتب المبلغ', 'error');
-    PayMethods.credit(id, a, { type: 'إيداع خارجي', kind: 'external-deposit', description: `إيداع${note ? ' — ' + note : ' من الخارج'} — ${PayMethods.shortName(id)}` });
-    Core.log('إيداع', `${Explain.money(a)} (${PayMethods.shortName(id)})${note ? ' — ' + note : ''}`);
-    AcModal.close('acDepModal'); UI.toast('✅ اتسجّل الإيداع', 'success'); AccountsModule._save();
+    let msg = '✅ اتسجّل الإيداع';
+    if (kind === 'loan') {
+      const who = parseInt(AcModal.val('dp_who')) || 0;
+      if (!who) return UI.toast('اختار الفلوس دى بتاعة مين', 'error');
+      const r = Person.loan(who, { dir: 'in', amount: a, method: id, note, kind: AcModal.val('dp_lkind') || 'loan' });
+      if (!r.ok) return UI.toast(r.error, 'error');
+      msg = '✅ اتسجّلت باسم صاحبها (له عندنا)';
+    } else {
+      const src = AcModal.val('dp_src');
+      if (AccountsModule._dpHeldOn() && !src) return UI.toast('جاوب الأول: الإيداع من فلوس الفواتير ولا من جيبك؟', 'error');
+      const r = AccountsModule._dpHeldOn() && src === 'held'
+        ? Safes.transfer({ from: 'owner', to: id, amount: a, fee: 0, note: note || 'توريد فلوس الفواتير' })
+        : Deposits.create({ method: id, amount: a, kind, note });
+      if (!r.ok) return UI.toast(r.msg, 'error');
+      if (src === 'held' && !r.move) msg = '✅ اتسجّل تحويل من «مع صاحب المعرض»';
+    }
+    AcModal.close('acDepModal'); UI.toast(msg, 'success'); AccountsModule._save();
+    if (document.querySelector('#page-expenses.active')) ExpensesModule.render();
   },
   openWithdraw: (safeId) => {
     const S = Core.get();

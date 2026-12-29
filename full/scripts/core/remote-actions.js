@@ -20,6 +20,9 @@
 const RemoteActions = {
   V: 1,
   LIST: [
+    // 📨 الواتساب: ملف PDF من كمبيوتر المعرض • اختيار العميل (tablet/wa.js)
+    { key: 'waPdf', fn: 'SendKit.fromTablet', group: 'wa', label: 'ملف الـ PDF', cat: 'wa' },
+    { key: 'waFmt', fn: 'SendKit.setFav', group: 'wa', label: 'شكل رسايل العميل', cat: 'wa', wait: true },
     // ✏️ الفواتير
     { key: 'invoiceEdit', fn: 'InvoiceEdit.save', group: 'editInvoice', label: 'تعديل الفاتورة', cat: 'sales', after: 'closeEdit' },
     { key: 'exchange', fn: 'Exchange.save', group: 'exchange', label: 'التبديل', cat: 'sales', state: ['Exchange._st'] },
@@ -48,16 +51,20 @@ const RemoteActions = {
     { key: 'deposit', fn: 'AccountsModule.doDeposit', group: 'transfer', label: 'الإيداع', wait: true },
     { key: 'withdraw', fn: 'AccountsModule.doWithdraw', group: 'transfer', label: 'السحب', wait: true, state: ['AccountsModule._t'] },
     { key: 'methodTransfer', fn: 'ExpensesModule.transfer', group: 'transfer', label: 'التحويل', wait: true },
-    { key: 'methodDeposit', fn: 'ExpensesModule.deposit', group: 'transfer', label: 'الإيداع', wait: true },
+    { key: 'methodDeposit', fn: 'ExpensesModule._depositOld', group: 'transfer', label: 'الإيداع', wait: true },
     { key: 'methodWithdraw', fn: 'ExpensesModule.withdraw', group: 'transfer', label: 'السحب', wait: true },
     { key: 'cashAdjust', fn: 'CashLedger.adjust', group: 'transfer', label: 'تسوية فرق الخزنة', wait: true },
     // ⛔ الإلغاء بحركة عكسية
     { key: 'cancelEntry', fn: 'Person._doCancel', group: 'cancel', label: 'الإلغاء', wait: true },
     { key: 'cancelTransfer', fn: 'TxLog._doTrCancel', group: 'cancel', label: 'إلغاء التحويل', wait: true },
+    { key: 'cancelDeposit', fn: 'TxLog._doDepCancel', group: 'cancel', label: 'إلغاء الإيداع', wait: true },   // ➕ V20.6
+    { key: 'depositKind', fn: 'TxLog._doDepKind', group: 'transfer', label: 'بند الإيداع', wait: true },
     // 🏷️ الأصناف والمخزن
     { key: 'item', fn: 'ItemForm.save', group: 'item', label: 'الصنف', wait: true, state: ['ItemForm._st'] },
     { key: 'itemOld', fn: 'InventoryModule.submit', group: 'item', label: 'الصنف', wait: true },
     { key: 'itemEdit', fn: 'InventoryModule.saveEdit', group: 'item', label: 'تعديل الصنف', wait: true },
+    { key: 'bundle', fn: 'BundlesUI.save', group: 'item', label: 'الباكج', wait: true, state: ['BundlesUI._st'] },   // 🎁 V20.6
+    { key: 'bundleToggle', fn: 'Bundles.toggle', group: 'item', label: 'الباكج', wait: true },
     { key: 'stockAdd', fn: 'StockAdjust._doAdd', group: 'stock', label: 'تسوية المخزن' },
     { key: 'waste', fn: 'StockAdjust._doWaste', group: 'stock', label: 'الهالك' },
     // 👥 العملاء والموردين

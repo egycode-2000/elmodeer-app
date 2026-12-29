@@ -487,7 +487,7 @@ const Details = {
   },
   _kv: (pairs) => `<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13.5px;margin-bottom:10px;">${pairs.filter(p => p[1] !== '' && p[1] != null).map(([k, v]) => `<span style="color:var(--text-secondary);">${k}</span><b>${v}</b>`).join('')}</div>`,
   _items: (lines, priceKey) => `<div class="table-wrapper"><table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالى</th></tr></thead><tbody>
-    ${(lines || []).map(l => `<tr><td><b>${UI.esc(l.name)}</b></td><td>${UI.esc(Explain.qty(l.qty))} ${UI.esc(Explain.unitOf(l))}</td><td>${UI.esc(Explain.money(l[priceKey || 'sellPrice']))}</td><td>${UI.esc(Explain.money(l.qty * (l[priceKey || 'sellPrice'] || 0)))}</td></tr>`).join('')}</tbody></table></div>`,
+    ${Bundles.view(lines).map(l => `<tr><td><b>${UI.esc(l.name)}</b>${Bundles.subHTML(l)}</td><td>${UI.esc(Explain.qty(l.qty))} ${UI.esc(Explain.unitOf(l))}</td><td>${UI.esc(Explain.money(l[priceKey || 'sellPrice']))}</td><td>${UI.esc(Explain.money(l.qty * (l[priceKey || 'sellPrice'] || 0)))}</td></tr>`).join('')}</tbody></table></div>`,
   _audit: (needle) => {
     const S = Core.get();
     const hits = (S.auditLog || []).filter(a => needle.some(n => String(a.details || '').includes(n))).slice(0, 8);
@@ -511,8 +511,8 @@ const Details = {
         ((v.paymentsCancelled || []).length ? `<div style="margin-top:8px;font-size:12.5px;color:#b91c1c;">❌ دفعات اتلغت: ${v.paymentsCancelled.map(p => `${UI.esc(Explain.money(p.amount))} — ${UI.esc(p.reason || '')}`).join('، ')}</div>` : '') +
         (rets.length ? `<div style="margin-top:8px;font-size:12.5px;">↩️ مرتجعات عليها: ${rets.map(r => `رقم ${r.id} (${UI.esc(Explain.money(r.amount))})`).join('، ')}</div>` : '') +
         `<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="Print.invoice(Core.get().invoices.find(x=>x.id===${v.id}))">🖨️ طباعة</button>
-          <button class="btn btn-secondary btn-sm" onclick="InvoiceSend.pdf(${v.id})">📄 PDF</button>
-          <button class="btn btn-sm" style="background:#25D366;color:#fff;border:none;" onclick="SalesModule.waInvoice(${v.id})">📲 واتساب</button>
+          <button class="btn btn-secondary btn-sm" title="احفظها على الجهاز (PDF)" onclick="InvoiceSend.pdf(${v.id})">💾 PDF</button>
+          ${SendKit.btns({ fn: 'SalesModule.waInvoice', args: v.id, doc: 'invoice', cid: v.customerId, small: true })}
           ${typeof Exchange !== 'undefined' ? `<button class="btn btn-secondary btn-sm" onclick="document.getElementById('detailsModal').remove();Exchange.open(${v.customerId || 0},${v.id})">🔄 تبديل</button>` : ''}
           ${typeof InvEditUI !== 'undefined' && InvEditUI.can() && !v.exchangeId ? `<button class="btn btn-secondary btn-sm" onclick="document.getElementById('detailsModal').remove();InvEditUI.open(${v.id})">✏️ تعديل</button>` : ''}</div>` +
         (v.edited ? `<div style="margin-top:8px;font-size:12.5px;">✏️ اتعدّلت ${v.editCount} مرة — آخرها ${UI.esc(Explain.date(v.editedAt))}</div>` : '') +

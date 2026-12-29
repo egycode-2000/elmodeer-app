@@ -26,6 +26,8 @@ const VersionCheck = {
     ['Auth',            'auth.js',             'الدخول والصلاحيات'],
     ['License',         'license.js',          'التفعيل'],
     ['PayMethods',      'pay-methods.js',      'طرق التحصيل والحسابات'],
+    ['Bundles',         'bundles.js',          'نظام الباكج'],
+    ['Deposits',        'deposits.js',         'بنود الإيداع ورأس المال'],
     ['ContactLedger',   'contact-ledger.js',   'كشوف الحسابات'],
     ['CashLedger',      'cash-ledger.js',      'الكشف المركزي'],
     ['Brand',           'brand.js',            'ترويسة الرسائل'],

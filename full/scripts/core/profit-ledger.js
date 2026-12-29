@@ -81,13 +81,15 @@ const ProfitLedger = {
        بتسجّل فيه (مرتجع المورد بيظبط التكلفة بالمتوسط المرجّح لوحده).
        ➕ العرابين المحتجزة: حجز اتلغى والعربون مارجعش ← دخل (تعويض) يوم الإلغاء. */
     const deposits = ProfitLedger.forfeitedDeposits(inR);
+    // 💡 V20.6: إيراد تانى من غير فاتورة (بند فى الإيداع — بيع كراتين، خردة…)
+    const otherIncome = ProfitLedger.otherIncome(inR);
     const r = ProfitLedger.r2;
-    const net = r(revenue - cogs - RL.margin - RL.damage - wasteLoss - expenses + deposits);
+    const net = r(revenue - cogs - RL.margin - RL.damage - wasteLoss - expenses + deposits + otherIncome);
     return {
       revenue: r(revenue), cogs: r(cogs), gross: r(revenue - cogs),
       returnsMargin: RL.margin, returnsDamage: RL.damage, returnsLoss: RL.total,
       returnsTotal: r(SalesBook.returnsTotal ? SalesBook.returnsTotal(inR) : rets.reduce((a, x) => a + (x.amount || 0), 0)), returnsCount: rets.length,
-      wasteLoss: r(wasteLoss), expenses: r(expenses), personal: r(personal), deposits: r(deposits),
+      wasteLoss: r(wasteLoss), expenses: r(expenses), personal: r(personal), deposits: r(deposits), otherIncome: r(otherIncome),
       net, invoiceCount: SalesBook.count ? SalesBook.count(invs) : invs.length
     };
   },
@@ -145,6 +147,9 @@ const ProfitLedger = {
     const L = (Core.get().layaways || []).filter(l => l.status === 'cancelled' && (l.forfeited || 0) > 0 && (!inR || inR(l.cancelledAt || l.date)));
     return ProfitLedger.r2(L.reduce((a, l) => a + (l.forfeited || 0), 0));
   },
+
+  /* 💡 V20.6: من Deposits بس */
+  otherIncome: (inR) => (typeof Deposits !== 'undefined' ? Deposits.total('income', inR) : 0),
 
   /** الربح بالكلام — مفيش علامة سالب (قاعدة العرض) */
   netText: (n) => {

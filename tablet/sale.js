@@ -22,8 +22,11 @@
       let paid = Math.max(0, parseFloat((document.getElementById('pos_paid') || {}).value) || 0);
       const payLines = SalesModule.collectPayLines(paid);
       if (SalesModule._splitMode) paid = Math.round(payLines.reduce((a, l) => a + l.amount, 0) * 100) / 100;
-      const items = SalesModule.cart.map(c => ({ id: c.id, qty: c.qty, price: c.sellPrice, unitKey: c.unitKey || 'base', unit: c.unit || '' }));
-      const total = SalesModule.cart.reduce((a, c) => a + c.qty * c.sellPrice, 0);
+      // 🎁 V20.6: الباكج بيتبعت سطر واحد (رقمه وعدده وسعره وأصنافه) — والكمبيوتر يفكّه ويوزّع سعره بنفس الدالة
+      const items = Bundles.view(SalesModule.cart).map(c => c.isBundle
+        ? { bundleId: c.bundleId, qty: c.qty, price: c.sellPrice, parts: c.lines.map(l => [l.id, l.unitKey || 'base', l.bundle.per]) }
+        : { id: c.id, qty: c.qty, price: c.sellPrice, unitKey: c.unitKey || 'base', unit: c.unit || '' });
+      const total = Bundles.total(SalesModule.cart);
       return { v: 2, from: 'tablet', custId, items, paid, methodId: payLines[0] ? payLines[0].methodId : null, payLines, dueDate: SalesModule._dueDate || '', note: '', total: Math.round(total * 100) / 100 };
     },
 

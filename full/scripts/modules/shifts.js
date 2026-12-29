@@ -56,6 +56,7 @@ const Shifts = {
     if (/supply|supplier/.test(k)) return 'سداد موردين';
     if (/personal/.test(k)) return 'مسحوبات صاحب المعرض';
     if (/transfer/.test(k)) return 'تحويلات';
+    if (k === 'external-deposit' && m.dep) return `إيداع ${Deposits.label(m.dep)}`;   // ➕ V20.6
     if (/deposit/.test(k)) return 'إيداعات';
     return m.type || 'حركات تانية';
   },

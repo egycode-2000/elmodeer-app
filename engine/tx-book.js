@@ -10,6 +10,7 @@
      pur   📦 شراء           ← S.supplies + مرتجع الشراء S.purchaseReturns
      pay   💵 تحصيل ودفع     ← الكشف الموحّد: داخل (تحصيل • عربون • استلمنا) • خارج (سداد مورد • صرف لعميل • اديناله)
      tr    🔁 تحويل          ← cashMoves (transfer-out + transfer-in + الرسوم)
+     dep   ➕ إيداع          ← Deposits.all (V20.6 — «فلوس لازم ترجع» مكانها «تحصيل ودفع»)
      exp   💸 مصروف          ← S.expenses (من غير «توريد بضاعة» — ده سداد مورد بيظهر فى «تحصيل ودفع»)
 
    ⚖️ الأرقام: مفيش هنا حسبة جديدة لأى رقم ليه مصدر —
@@ -28,9 +29,10 @@ const TxBook = {
     pur:  { label: 'شراء', icon: '📦' },
     pay:  { label: 'تحصيل ودفع', icon: '💵' },
     tr:   { label: 'تحويل', icon: '🔁' },
+    dep:  { label: 'إيداع', icon: '➕' },
     exp:  { label: 'مصروف', icon: '💸' }
   },
-  ORDER: ['sale', 'ret', 'pur', 'pay', 'tr', 'exp'],
+  ORDER: ['sale', 'ret', 'pur', 'pay', 'tr', 'dep', 'exp'],
 
   _r: (n) => Math.round((parseFloat(n) || 0) * 100) / 100,
   _S: () => Core.get(),
@@ -98,7 +100,7 @@ const TxBook = {
     const v = (typeof InvoiceBook !== 'undefined') ? InvoiceBook.view(raw) : raw;
     const c = TxBook._name(v.customerId);
     const left = (typeof InvoiceBook !== 'undefined') ? InvoiceBook.remaining(raw) : 0;
-    const items = (v.items || []).map(l => l.name).filter(Boolean);
+    const items = Bundles.view(v.items).map(l => l.name).filter(Boolean), all = (v.items || []).map(l => l.name).join(' ');   // 🎁 V20.6
     const method = (v.payments || []).filter(p => p.amount > 0).map(p => TxBook._method(p.methodId)).filter(Boolean).join(' + ') || (v.paid > 0 ? 'كاش' : 'آجل');
     const party = c ? c.name : (v.customerName || 'عميل نقدى');
     return {
@@ -108,13 +110,13 @@ const TxBook = {
       mids: (v.payments || []).filter(p => p.amount > 0).map(p => p.methodId),
       tags: [v.edited ? 'معدّلة' : '', v.exchangeId ? 'تبديل' : '', v.fromLayaway ? 'من حجز' : ''].filter(Boolean),
       shiftId: raw.shiftId,
-      hay: TxBook._hay([raw.id, '#' + raw.id, party, c && c.phone, items.join(' '), TxBook._r(v.total), method, v.by, v.note])
+      hay: TxBook._hay([raw.id, '#' + raw.id, party, c && c.phone, items.join(' '), all, TxBook._r(v.total), method, v.by, v.note])
     };
   }),
 
   _ret: (S) => (S.returns || []).map(r => {
     const c = TxBook._name(r.customerId);
-    const items = (r.items || []).map(l => l.name).filter(Boolean);
+    const items = Bundles.view(r.items).map(l => l.name).filter(Boolean), all = (r.items || []).map(l => l.name).join(' ');
     const method = r.mode === 'exchange' ? 'تبديل' : r.refundMethod ? 'رجعت للعميل ' + TxBook._method(r.refundMethod) : 'اتخصم من حسابه';
     const party = c ? c.name : (r.customerName || 'عميل نقدى');
     return {
@@ -122,7 +124,7 @@ const TxBook = {
       desc: items.join(' + ') + (r.invoiceId ? ` — من فاتورة #${r.invoiceId}` : '') + (r.restock === false ? ' — تالف' : ''),
       amount: TxBook._r(r.amount), method, invoiceId: r.invoiceId || null, by: r.by || '', mids: r.refundMethod ? [r.refundMethod] : [],
       tags: [r.restock === false ? 'تالف' : 'رجع المخزن'], shiftId: r.shiftId,
-      hay: TxBook._hay([r.id, party, c && c.phone, items.join(' '), TxBook._r(r.amount), r.invoiceId ? '#' + r.invoiceId : '', r.reason, r.note, method])
+      hay: TxBook._hay([r.id, party, c && c.phone, items.join(" "), all, TxBook._r(r.amount), r.invoiceId ? '#' + r.invoiceId : '', r.reason, r.note, method])
     };
   }),
 
@@ -206,6 +208,18 @@ const TxBook = {
       method: p.fee ? `رسوم ${Explain.money(p.fee.amount)} (مصروف)` : 'من غير رسوم', fee: p.fee ? TxBook._r(p.fee.amount) : 0,
       fromId: m.methodId, toId: p.inn ? p.inn.methodId : null, mids: [m.methodId, p.inn ? p.inn.methodId : null].filter(Boolean), cancelled: m.cancelled || (m.reversedBy ? { reason: '' } : null), tags: [], shiftId: m.shiftId,
       hay: TxBook._hay([m.id, 'تحويل', from, to, note, TxBook._r(m.amount)])
+    };
+  }),
+
+  /* ➕ V20.6: الإيداعات (البند من Deposits) */
+  _dep: () => (typeof Deposits === 'undefined' ? [] : Deposits.all()).map(m => {
+    const k = Deposits.kindOf(m), mid = m.methodId || 'cash', method = TxBook._method(mid);
+    const note = m.note || (k === 'none' ? String(m.description || '') : '');
+    return {
+      t: 'dep', sub: k, key: 'dep:' + m.id, id: m.id, no: m.id, date: m.date, party: '', partyId: 0, phone: '',
+      desc: `${Deposits.icon(k)} ${Deposits.label(k)}${note ? ' — ' + note : ''}`, amount: TxBook._r(m.amount), method, by: m.by || '', note: m.note || '', mids: [mid],
+      cancelled: m.cancelled || (m.reversedBy ? { reason: '' } : null), tags: k === 'none' ? ['محتاج بند'] : [], shiftId: m.shiftId,
+      hay: TxBook._hay([m.id, 'إيداع', Deposits.label(k), note, method, TxBook._r(m.amount), m.by])
     };
   }),
 
@@ -304,6 +318,15 @@ const TxBook = {
         { k: 'total', label: 'إجمالى المحوّل', v: TxBook._r(r.reduce((a, x) => a + x.amount, 0)) },
         { k: 'fee', label: 'رسوم التحويل', v: TxBook._r(r.reduce((a, x) => a + (x.fee || 0), 0)), tone: 'red' }
       ];
+    }
+    if (tab === 'dep') {
+      const D = Deposits.totals(inR);
+      return [
+        { k: 'owner', label: 'صاحب المعرض حط', v: D.owner, tone: 'green' },
+        { k: 'personal', label: 'صاحب المعرض سحب', v: ProfitLedger.summary(inR).personal, tone: 'red' },
+        { k: 'income', label: 'إيراد تانى', v: D.income, tone: 'green' }
+      ].concat(D.open > 0.004 ? [{ k: 'open', label: 'رصيد أول المدة', v: D.open }] : [])
+        .concat(D.none > 0.004 ? [{ k: 'none', label: `من غير بند (${D.noneCount})`, v: D.none }] : []);
     }
     if (tab === 'exp') {
       const P = ProfitLedger.summary(inR);

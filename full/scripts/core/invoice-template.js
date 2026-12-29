@@ -103,12 +103,12 @@ const InvoiceTemplate = {
     const cust = (S.customers || []).find(c => c.id === inv.customerId);
 
     // 📋 الأصناف: كل صنف بكميته وسعره وإجماليه
-    const items = (inv.items || []).map(it => {
+    const items = Bundles.view(inv.items).map(it => {
       const q = parseFloat(it.qty) || 0;
       const price = parseFloat(it.sellPrice) || 0;
       const line = Math.round(q * price * 100) / 100;
       const qtyTxt = (typeof UI.qty === 'function') ? UI.qty(q) : String(q);
-      return `▪️ ${it.name}\n   ${qtyTxt} × ${UI.cur(price)} = *${UI.cur(line)}*`;
+      return `▪️ ${Bundles.label(it)}\n   ${qtyTxt} × ${UI.cur(price)} = *${UI.cur(line)}*`;
     }).join('\n');
 
     const total = parseFloat(inv.total) || 0;
